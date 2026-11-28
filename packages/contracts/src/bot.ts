@@ -1,0 +1,116 @@
+import * as Schema from "effect/Schema";
+
+import {
+  BotId,
+  CommandId,
+  ForwardCompatibleArray,
+  IsoDateTime,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadLaunchWorkspaceStrategy } from "./orchestrationV2.ts";
+import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
+
+export const BOT_NAME_MAX_LENGTH = 64;
+export const BOT_PERSONA_MAX_LENGTH = 4000;
+export const BOT_NOTES_MAX_LENGTH = 8000;
+
+const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH));
+const BotPersona = Schema.String.check(Schema.isMaxLength(BOT_PERSONA_MAX_LENGTH)).annotate({
+  description: "Who the bot is and what it does.",
+});
+export const BotNotes = Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH)).annotate({
+  description: "The bot's own memory, kept current by the bot.",
+});
+
+/**
+ * A named, long-lived assistant with one home thread. Every wake is a queued message into that
+ * thread; schedules and webhooks that wake it are scheduled tasks carrying this bot's `botId`.
+ */
+export const Bot = Schema.Struct({
+  id: BotId,
+  name: BotName,
+  persona: BotPersona,
+  notes: BotNotes,
+  projectId: ProjectId,
+  /** The home thread; bound by the first wake and cleared when that thread is deleted. */
+  threadId: Schema.NullOr(ThreadId),
+  workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  modelSelection: ModelSelection,
+  runtimeMode: RuntimeMode,
+  interactionMode: ProviderInteractionMode,
+  /** Off pauses the bot: its triggers do nothing and the owner cannot wake it until resumed. */
+  enabled: Schema.Boolean,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  lastWokeAt: Schema.NullOr(IsoDateTime),
+});
+export type Bot = typeof Bot.Type;
+
+export const BotListInput = Schema.Struct({});
+export type BotListInput = typeof BotListInput.Type;
+
+export const BotListResult = Schema.Struct({
+  bots: ForwardCompatibleArray(Bot),
+});
+export type BotListResult = typeof BotListResult.Type;
+
+export const BotUpsertInput = Schema.Struct({
+  /** Omitted creates a bot. */
+  id: Schema.optional(BotId),
+  /** Idempotency key for creates. */
+  commandId: Schema.optional(CommandId),
+  name: BotName,
+  persona: BotPersona,
+  /** Omitted keeps the stored notes. */
+  notes: Schema.optional(BotNotes),
+  projectId: ProjectId,
+  workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  modelSelection: ModelSelection,
+  runtimeMode: RuntimeMode,
+  interactionMode: ProviderInteractionMode,
+  enabled: Schema.Boolean,
+});
+export type BotUpsertInput = typeof BotUpsertInput.Type;
+
+export const BotSetEnabledInput = Schema.Struct({
+  id: BotId,
+  enabled: Schema.Boolean,
+});
+export type BotSetEnabledInput = typeof BotSetEnabledInput.Type;
+
+export const BotDeleteInput = Schema.Struct({
+  id: BotId,
+});
+export type BotDeleteInput = typeof BotDeleteInput.Type;
+
+/** The owner opens the bot's chat. With no prompt the bot introduces itself and asks what to do. */
+export const BotWakeInput = Schema.Struct({
+  id: BotId,
+  prompt: Schema.optional(Schema.String),
+});
+export type BotWakeInput = typeof BotWakeInput.Type;
+
+export const BotMutationResult = Schema.Struct({
+  bot: Bot,
+});
+export type BotMutationResult = typeof BotMutationResult.Type;
+
+export const BotDeleteResult = Schema.Struct({
+  id: BotId,
+});
+export type BotDeleteResult = typeof BotDeleteResult.Type;
+
+export const BotWakeResult = Schema.Struct({
+  bot: Bot,
+  threadId: ThreadId,
+});
+export type BotWakeResult = typeof BotWakeResult.Type;
+
+export class BotError extends Schema.TaggedError<BotError>()("BotError", {
+  message: Schema.String,
+  botId: Schema.optional(BotId),
+  cause: Schema.optional(Schema.Defect()),
+}) {}

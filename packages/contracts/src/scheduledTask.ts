@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import {
+  BotId,
   CommandId,
   ForwardCompatibleArray,
   IsoDateTime,
@@ -261,6 +262,8 @@ export const ScheduledTask = Schema.Struct({
   lastRunError: Schema.NullOr(Schema.String),
   runCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   webhook: Schema.optional(ScheduledTaskWebhookEndpoint),
+  /** A bot trigger wakes this bot's home thread; the bot's project, model and runtime mode apply. */
+  botId: Schema.optional(BotId),
   /** Why the task cannot run regardless of `enabled`, such as a managed policy refusing webhooks. */
   blockedByPolicy: Schema.optionalKey(Schema.String),
 });
@@ -300,6 +303,8 @@ export const ScheduledTaskUpsertInput = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   createdBy: Schema.optional(OrchestrationV2Actor),
   creationSource: Schema.optional(OrchestrationV2CreationSource),
+  /** Makes the task a trigger of this bot. Omitted keeps the stored bot. */
+  botId: Schema.optional(BotId),
 });
 export type ScheduledTaskUpsertInput = typeof ScheduledTaskUpsertInput.Type;
 

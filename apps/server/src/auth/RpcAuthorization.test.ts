@@ -54,6 +54,18 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("lets any thread reader list bots but only a thread operator change or wake them", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsSubscribe)).toBe(AuthOrchestrationReadScope);
+    for (const method of [
+      WS_METHODS.botsUpsert,
+      WS_METHODS.botsSetEnabled,
+      WS_METHODS.botsDelete,
+      WS_METHODS.botsWake,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("lets only a session that operates threads approve sending a feedback report", () => {
     // Guest links have no RPC session, and read-only sessions lack this scope.
     expect(requiredScopeForRpcMethod(WS_METHODS.agentFeedbackAnswerRequest)).toBe(

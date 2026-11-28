@@ -88,6 +88,11 @@ export function scheduleLabel(
     : resolve(msg("{days} at {time} {zone}", { days, time, zone }));
 }
 
+/** Bot triggers are managed on their bot's page, not in the scheduled tasks list. */
+export function isUserScheduledTask(task: Pick<ScheduledTask, "botId">): boolean {
+  return task.botId === undefined;
+}
+
 export function matchesScheduledTaskScope(
   scope: ResolvedSettingsScope,
   environmentId: EnvironmentId,
@@ -164,11 +169,44 @@ export interface DraftState {
   readonly savedFilters: ReadonlyArray<WebhookFilterDraft>;
 }
 
-export const WEBHOOK_SIGNATURE_DEFAULTS = {
+const WEBHOOK_SIGNATURE_DEFAULTS = {
   signatureHeader: "x-hub-signature-256",
   signatureEncoding: "hex",
   signaturePrefix: "sha256=",
 } as const;
+
+export const EMPTY_DRAFT: DraftState = {
+  editingId: null,
+  title: "",
+  prompt: "",
+  enabled: true,
+  scheduleMode: "fixed",
+  intervalMinutes: "15",
+  timeOfDay: "09:00",
+  runAt: "",
+  savedRunAt: "",
+  weekdays: new Set([1, 2, 3, 4, 5]),
+  projectId: "",
+  threadId: "",
+  savedThreadId: "",
+  threadMode: "new_thread",
+  workspaceMode: "worktree",
+  baseRef: "",
+  startFromOrigin: true,
+  existingWorktreePath: "",
+  modelSelection: null,
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  signatureEnabled: false,
+  ...WEBHOOK_SIGNATURE_DEFAULTS,
+  signatureSecret: "",
+  maxDeliveryAgeMinutes: "",
+  replayKey: "",
+  coalesceKey: "",
+  coalesceWindowSeconds: "",
+  filters: [],
+  savedFilters: [],
+};
 
 /** Formats a date as a `datetime-local` input value in the browser's time zone. */
 export function toDateTimeLocalValue(date: Date): string {

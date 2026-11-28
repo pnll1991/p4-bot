@@ -72,6 +72,7 @@ import { usePaginatedBranches } from "../../state/queries";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveNewTaskBranchLabel } from "../threads/new-task-context-presentation";
+import { isUnownedScheduledTask } from "../bots/botDraft";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { ScheduledTaskPromptField } from "./components/ScheduledTaskPromptField";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
@@ -125,7 +126,7 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
   fresh_session: msg("One thread, fresh session"),
 };
 
-function describeSchedule(
+export function describeScheduledTaskSchedule(
   task: ScheduledTask,
   timeZone: string | undefined,
   resolve: MessageResolver,
@@ -1613,8 +1614,10 @@ function EnvironmentTasks({
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
+  // A bot's triggers are edited on the bot, not here.
   const visibleTasks = tasks.data?.tasks.filter(
-    (task) => projectIds === null || projectIds.includes(task.projectId),
+    (task) =>
+      isUnownedScheduledTask(task) && (projectIds === null || projectIds.includes(task.projectId)),
   );
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -1703,14 +1706,24 @@ function EnvironmentTasks({
               <Text className="text-sm text-foreground-muted" numberOfLines={2}>
                 {!task.enabled
                   ? gt("{schedule} · Paused", {
-                      schedule: describeSchedule(task, tasks.data?.timeZone, m, locale),
+                      schedule: describeScheduledTaskSchedule(
+                        task,
+                        tasks.data?.timeZone,
+                        m,
+                        locale,
+                      ),
                     })
                   : task.nextRunAt
                     ? gt("{schedule} · {nextRun}", {
-                        schedule: describeSchedule(task, tasks.data?.timeZone, m, locale),
+                        schedule: describeScheduledTaskSchedule(
+                          task,
+                          tasks.data?.timeZone,
+                          m,
+                          locale,
+                        ),
                         nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m),
                       })
-                    : describeSchedule(task, tasks.data?.timeZone, m, locale)}
+                    : describeScheduledTaskSchedule(task, tasks.data?.timeZone, m, locale)}
               </Text>
               {task.blockedByPolicy ? (
                 <Text className="text-sm text-foreground-muted" numberOfLines={2}>

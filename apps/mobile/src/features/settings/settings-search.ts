@@ -88,6 +88,12 @@ const SETTINGS_SEARCH_TERMS = {
     msg("recurring", { $context: "settings search keyword" }),
     msg("webhook", { $context: "settings search keyword" }),
   ],
+  SettingsBots: [
+    msg("assistant", { $context: "settings search keyword" }),
+    msg("persona", { $context: "settings search keyword" }),
+    msg("agent", { $context: "settings search keyword" }),
+    msg("triggers", { $context: "settings search keyword" }),
+  ],
   SettingsProjectOverview: [
     msg("project", { $context: "settings search keyword" }),
     msg("overview", { $context: "settings search keyword" }),
