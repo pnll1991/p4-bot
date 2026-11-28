@@ -1,6 +1,7 @@
 {
   "en": {
     "fc623897d8181c09": "Open bots",
+    "2b9bc0c6a51dc3e9": "No active threads",
     "00f872ae73c7756a": "Bot avatar",
     "32e9359028eee08b": "Bot is incomplete",
     "d1029d2ba8fd6b49": "Add a name and a model.",
@@ -58,7 +59,7 @@
     "aac413dedc121bdd": "Connect Composio or any Streamable HTTP MCP server so this bot can use external apps and tools.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "Custom MCP",
-    "9b282686130c24f6": "Use Composio Connect or your toolkit session MCP URL from dashboard.composio.dev with your project API key.",
+    "ba0dfa10a950033f": "Paste a Consumer key (ck_... from connect.composio.dev) or a Project API key (ak_... from dashboard.composio.dev). Project keys open a Tool Router session automatically.",
     "bb083ab3b3436540": "Remove saved key",
     "0deadb4000b39337": "Trigger is incomplete",
     "7287a791abe5af2a": "Add a name and what the bot should do.",
@@ -112,11 +113,11 @@
       " ",
       "or from the sidebar. While off, bots do not wake."
     ],
-    "c127014abd879420": "beta bot assistant persona memory notes wake schedule chat",
-    "2b9bc0c6a51dc3e9": "No active threads"
+    "c127014abd879420": "beta bot assistant persona memory notes wake schedule chat"
   },
   "de": {
     "fc623897d8181c09": "Bots öffnen",
+    "2b9bc0c6a51dc3e9": "Keine aktiven Threads",
     "00f872ae73c7756a": "Bot-Avatar",
     "32e9359028eee08b": "Bot ist unvollständig",
     "d1029d2ba8fd6b49": "Gib einen Namen und ein Modell an.",
@@ -174,7 +175,7 @@
     "aac413dedc121bdd": "Verbinde Composio oder einen beliebigen Streamable-HTTP-MCP-Server, damit dieser Bot externe Apps und Tools nutzen kann.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "Eigener MCP",
-    "9b282686130c24f6": "Nutze Composio Connect oder deine Toolkit-Session-MCP-URL aus dashboard.composio.dev zusammen mit deinem Projekt-API-Schlüssel.",
+    "ba0dfa10a950033f": "Füge einen Consumer-Schlüssel (ck_... von connect.composio.dev) oder einen Projekt-API-Schlüssel (ak_... von dashboard.composio.dev) ein. Projektschlüssel öffnen automatisch eine Tool-Router-Sitzung.",
     "bb083ab3b3436540": "Gespeicherten Schlüssel entfernen",
     "0deadb4000b39337": "Auslöser ist unvollständig",
     "7287a791abe5af2a": "Gib einen Namen an und was der Bot tun soll.",
@@ -228,11 +229,11 @@
       " ",
       "oder in der Seitenleiste. Wenn deaktiviert, wachen Bots nicht auf."
     ],
-    "c127014abd879420": "beta bot assistent persona gedächtnis notizen aufwecken zeitplan chat",
-    "2b9bc0c6a51dc3e9": "Keine aktiven Threads"
+    "c127014abd879420": "beta bot assistent persona gedächtnis notizen aufwecken zeitplan chat"
   },
   "es": {
     "fc623897d8181c09": "Abrir bots",
+    "2b9bc0c6a51dc3e9": "No hay hilos activos",
     "00f872ae73c7756a": "Avatar del bot",
     "32e9359028eee08b": "El bot está incompleto",
     "d1029d2ba8fd6b49": "Añade un nombre y un modelo.",
@@ -290,7 +291,7 @@
     "aac413dedc121bdd": "Conectá Composio o cualquier servidor MCP Streamable HTTP para que este bot use apps y herramientas externas.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "MCP personalizado",
-    "9b282686130c24f6": "Usá Composio Connect o la URL MCP de sesión de tus toolkits en dashboard.composio.dev con la API key de tu proyecto.",
+    "ba0dfa10a950033f": "Pega una clave Consumer (ck_... de connect.composio.dev) o una clave API de proyecto (ak_... de dashboard.composio.dev). Las claves de proyecto abren una sesión de Tool Router automáticamente.",
     "bb083ab3b3436540": "Quitar clave guardada",
     "0deadb4000b39337": "El disparador está incompleto",
     "7287a791abe5af2a": "Añade un nombre y lo que debe hacer el bot.",
@@ -344,11 +345,11 @@
       " ",
       "o desde la barra lateral. Mientras esté desactivado, los bots no se activan."
     ],
-    "c127014abd879420": "beta bot asistente persona memoria notas activar programación chat",
-    "2b9bc0c6a51dc3e9": "No hay hilos activos"
+    "c127014abd879420": "beta bot asistente persona memoria notas activar programación chat"
   },
   "fr": {
     "fc623897d8181c09": "Ouvrir les bots",
+    "2b9bc0c6a51dc3e9": "Aucun fil actif",
     "00f872ae73c7756a": "Avatar du bot",
     "32e9359028eee08b": "Le bot est incomplet",
     "d1029d2ba8fd6b49": "Ajoutez un nom et un modèle.",
@@ -406,7 +407,7 @@
     "aac413dedc121bdd": "Connectez Composio ou tout serveur MCP Streamable HTTP pour permettre à ce bot d'utiliser des apps et outils externes.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "MCP personnalisé",
-    "9b282686130c24f6": "Utilisez Composio Connect ou l'URL MCP de session de vos toolkits depuis dashboard.composio.dev avec la clé API de votre projet.",
+    "ba0dfa10a950033f": "Collez une clé Consumer (ck_... depuis connect.composio.dev) ou une clé API de projet (ak_... depuis dashboard.composio.dev). Les clés de projet ouvrent automatiquement une session Tool Router.",
     "bb083ab3b3436540": "Supprimer la clé enregistrée",
     "0deadb4000b39337": "Le déclencheur est incomplet",
     "7287a791abe5af2a": "Ajoutez un nom et ce que le bot doit faire.",
@@ -460,11 +461,11 @@
       " ",
       "ou depuis la barre latérale. Tant que l’option est désactivée, les bots ne se réveillent pas."
     ],
-    "c127014abd879420": "bêta bot assistant persona mémoire notes réveil planification discussion",
-    "2b9bc0c6a51dc3e9": "Aucun fil actif"
+    "c127014abd879420": "bêta bot assistant persona mémoire notes réveil planification discussion"
   },
   "ja": {
     "fc623897d8181c09": "ボットを開く",
+    "2b9bc0c6a51dc3e9": "アクティブなスレッドはありません",
     "00f872ae73c7756a": "ボットのアバター",
     "32e9359028eee08b": "ボットの設定が未完了です",
     "d1029d2ba8fd6b49": "名前とモデルを追加してください。",
@@ -522,7 +523,7 @@
     "aac413dedc121bdd": "Composio または Streamable HTTP MCP サーバーを接続して、このボットから外部アプリやツールを使えるようにします。",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "カスタム MCP",
-    "9b282686130c24f6": "dashboard.composio.dev の Composio Connect またはツールキットセッション MCP URL とプロジェクト API キーを入力してください。",
+    "ba0dfa10a950033f": "Consumerキー（connect.composio.dev の ck_...）またはプロジェクトAPIキー（dashboard.composio.dev の ak_...）を貼り付けてください。プロジェクトキーは自動的にTool Routerセッションを開きます。",
     "bb083ab3b3436540": "保存済みのキーを削除",
     "0deadb4000b39337": "トリガーの設定が未完了です",
     "7287a791abe5af2a": "名前と、ボットにさせたいことを追加してください。",
@@ -574,11 +575,11 @@
       },
       "またはサイドバーから管理できます。オフの間、ボットは起動しません。"
     ],
-    "c127014abd879420": "ベータ ボット bot アシスタント ペルソナ メモリ ノート 起動 スケジュール チャット",
-    "2b9bc0c6a51dc3e9": "アクティブなスレッドはありません"
+    "c127014abd879420": "ベータ ボット bot アシスタント ペルソナ メモリ ノート 起動 スケジュール チャット"
   },
   "ko": {
     "fc623897d8181c09": "봇 열기",
+    "2b9bc0c6a51dc3e9": "활성 스레드가 없습니다",
     "00f872ae73c7756a": "봇 아바타",
     "32e9359028eee08b": "봇 설정이 완료되지 않았습니다",
     "d1029d2ba8fd6b49": "이름과 모델을 추가하세요.",
@@ -636,7 +637,7 @@
     "aac413dedc121bdd": "Composio 또는 Streamable HTTP MCP 서버를 연결해 이 봇이 외부 앱과 도구를 사용하도록 합니다.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "사용자 지정 MCP",
-    "9b282686130c24f6": "dashboard.composio.dev의 Composio Connect 또는 툴킷 세션 MCP URL과 프로젝트 API 키를 입력하세요.",
+    "ba0dfa10a950033f": "Consumer 키(connect.composio.dev의 ck_...) 또는 프로젝트 API 키(dashboard.composio.dev의 ak_...)를 붙여넣으세요. 프로젝트 키는 Tool Router 세션을 자동으로 엽니다.",
     "bb083ab3b3436540": "저장된 키 제거",
     "0deadb4000b39337": "트리거 설정이 완료되지 않았습니다",
     "7287a791abe5af2a": "이름과 봇이 해야 할 일을 추가하세요.",
@@ -690,11 +691,11 @@
       " ",
       "또는 사이드바에서 관리하세요. 꺼져 있는 동안에는 봇이 깨어나지 않습니다."
     ],
-    "c127014abd879420": "베타 봇 bot 어시스턴트 페르소나 메모리 노트 깨우기 일정 채팅",
-    "2b9bc0c6a51dc3e9": "활성 스레드가 없습니다"
+    "c127014abd879420": "베타 봇 bot 어시스턴트 페르소나 메모리 노트 깨우기 일정 채팅"
   },
   "pl": {
     "fc623897d8181c09": "Otwórz boty",
+    "2b9bc0c6a51dc3e9": "Brak aktywnych wątków",
     "00f872ae73c7756a": "Awatar bota",
     "32e9359028eee08b": "Bot jest niekompletny",
     "d1029d2ba8fd6b49": "Dodaj nazwę i model.",
@@ -752,7 +753,7 @@
     "aac413dedc121bdd": "Połącz Composio lub dowolny serwer MCP Streamable HTTP, aby ten bot mógł korzystać z zewnętrznych aplikacji i narzędzi.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "Własny MCP",
-    "9b282686130c24f6": "Użyj Composio Connect lub adresu URL MCP sesji z dashboard.composio.dev wraz z kluczem API projektu.",
+    "ba0dfa10a950033f": "Wklej klucz Consumer (ck_... z connect.composio.dev) lub klucz API projektu (ak_... z dashboard.composio.dev). Klucze projektu automatycznie otwierają sesję Tool Router.",
     "bb083ab3b3436540": "Usuń zapisany klucz",
     "0deadb4000b39337": "Wyzwalacz jest niekompletny",
     "7287a791abe5af2a": "Dodaj nazwę i to, co bot ma zrobić.",
@@ -806,11 +807,11 @@
       " ",
       "lub z paska bocznego. Gdy opcja jest wyłączona, boty się nie budzą."
     ],
-    "c127014abd879420": "beta bot boty asystent persona pamięć notatki wybudzanie harmonogram czat",
-    "2b9bc0c6a51dc3e9": "Brak aktywnych wątków"
+    "c127014abd879420": "beta bot boty asystent persona pamięć notatki wybudzanie harmonogram czat"
   },
   "pt-BR": {
     "fc623897d8181c09": "Abrir bots",
+    "2b9bc0c6a51dc3e9": "Nenhum tópico ativo",
     "00f872ae73c7756a": "Avatar do bot",
     "32e9359028eee08b": "O bot está incompleto",
     "d1029d2ba8fd6b49": "Adicione um nome e um modelo.",
@@ -868,7 +869,7 @@
     "aac413dedc121bdd": "Conecte o Composio ou qualquer servidor MCP Streamable HTTP para este bot usar apps e ferramentas externas.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "MCP personalizado",
-    "9b282686130c24f6": "Use o Composio Connect ou a URL MCP de sessão dos seus toolkits em dashboard.composio.dev com a chave de API do projeto.",
+    "ba0dfa10a950033f": "Cole uma chave Consumer (ck_... de connect.composio.dev) ou uma chave de API de projeto (ak_... de dashboard.composio.dev). Chaves de projeto abrem uma sessão do Tool Router automaticamente.",
     "bb083ab3b3436540": "Remover chave salva",
     "0deadb4000b39337": "O gatilho está incompleto",
     "7287a791abe5af2a": "Adicione um nome e o que o bot deve fazer.",
@@ -922,11 +923,11 @@
       " ",
       "ou pela barra lateral. Enquanto estiver desativado, os bots não acordam."
     ],
-    "c127014abd879420": "beta bot assistente persona memória notas acordar agendamento chat",
-    "2b9bc0c6a51dc3e9": "Nenhum tópico ativo"
+    "c127014abd879420": "beta bot assistente persona memória notas acordar agendamento chat"
   },
   "ru": {
     "fc623897d8181c09": "Открыть ботов",
+    "2b9bc0c6a51dc3e9": "Нет активных веток",
     "00f872ae73c7756a": "Аватар бота",
     "32e9359028eee08b": "Бот не настроен до конца",
     "d1029d2ba8fd6b49": "Добавьте имя и модель.",
@@ -984,7 +985,7 @@
     "aac413dedc121bdd": "Подключите Composio или любой MCP-сервер Streamable HTTP, чтобы бот мог работать с внешними приложениями и инструментами.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "Свой MCP",
-    "9b282686130c24f6": "Используйте Composio Connect или URL MCP-сессии из dashboard.composio.dev вместе с API-ключом проекта.",
+    "ba0dfa10a950033f": "Вставьте ключ Consumer (ck_... из connect.composio.dev) или API-ключ проекта (ak_... из dashboard.composio.dev). Ключи проекта автоматически открывают сессию Tool Router.",
     "bb083ab3b3436540": "Удалить сохранённый ключ",
     "0deadb4000b39337": "Триггер не настроен до конца",
     "7287a791abe5af2a": "Добавьте имя и то, что должен делать бот.",
@@ -1038,11 +1039,11 @@
       " ",
       "или с боковой панели. Пока функция выключена, боты не запускаются."
     ],
-    "c127014abd879420": "бета бот боты ассистент персона память заметки пробуждение расписание чат",
-    "2b9bc0c6a51dc3e9": "Нет активных веток"
+    "c127014abd879420": "бета бот боты ассистент персона память заметки пробуждение расписание чат"
   },
   "sv": {
     "fc623897d8181c09": "Öppna botar",
+    "2b9bc0c6a51dc3e9": "Inga aktiva trådar",
     "00f872ae73c7756a": "Botavatar",
     "32e9359028eee08b": "Boten är ofullständig",
     "d1029d2ba8fd6b49": "Lägg till ett namn och en modell.",
@@ -1100,7 +1101,7 @@
     "aac413dedc121bdd": "Anslut Composio eller valfri Streamable HTTP MCP-server så att boten kan använda externa appar och verktyg.",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "Anpassad MCP",
-    "9b282686130c24f6": "Använd Composio Connect eller din MCP-URL från dashboard.composio.dev tillsammans med projektets API-nyckel.",
+    "ba0dfa10a950033f": "Klistra in en Consumer-nyckel (ck_... från connect.composio.dev) eller en projekt-API-nyckel (ak_... från dashboard.composio.dev). Projektnycklar öppnar automatiskt en Tool Router-session.",
     "bb083ab3b3436540": "Ta bort sparad nyckel",
     "0deadb4000b39337": "Utlösaren är ofullständig",
     "7287a791abe5af2a": "Lägg till ett namn och vad boten ska göra.",
@@ -1154,11 +1155,11 @@
       " ",
       "eller från sidofältet. När det är avstängt vaknar inga botar."
     ],
-    "c127014abd879420": "beta bot botar assistent persona minne anteckningar väcka schema chatt",
-    "2b9bc0c6a51dc3e9": "Inga aktiva trådar"
+    "c127014abd879420": "beta bot botar assistent persona minne anteckningar väcka schema chatt"
   },
   "zh": {
     "fc623897d8181c09": "打开机器人",
+    "2b9bc0c6a51dc3e9": "没有活跃线程",
     "00f872ae73c7756a": "机器人头像",
     "32e9359028eee08b": "机器人尚未设置完整",
     "d1029d2ba8fd6b49": "请添加名称和模型。",
@@ -1216,7 +1217,7 @@
     "aac413dedc121bdd": "连接 Composio 或任意 Streamable HTTP MCP 服务器，让此机器人使用外部应用和工具。",
     "fb66e4e08673e49a": "Composio",
     "9f5c431d05e601fb": "自定义 MCP",
-    "9b282686130c24f6": "使用 Composio Connect 或 dashboard.composio.dev 中的工具包会话 MCP URL 及项目 API 密钥。",
+    "ba0dfa10a950033f": "粘贴 Consumer 密钥（来自 connect.composio.dev 的 ck_...）或项目 API 密钥（来自 dashboard.composio.dev 的 ak_...）。项目密钥会自动打开 Tool Router 会话。",
     "bb083ab3b3436540": "移除已保存的密钥",
     "0deadb4000b39337": "触发器尚未设置完整",
     "7287a791abe5af2a": "请添加名称以及机器人应执行的操作。",
@@ -1268,7 +1269,6 @@
       },
       "或侧边栏中管理。关闭时机器人不会被唤醒。"
     ],
-    "c127014abd879420": "测试版 beta 机器人 bot 助手 人设 记忆 笔记 唤醒 定时 对话",
-    "2b9bc0c6a51dc3e9": "没有活跃线程"
+    "c127014abd879420": "测试版 beta 机器人 bot 助手 人设 记忆 笔记 唤醒 定时 对话"
   }
 }

@@ -390,14 +390,14 @@ export const layer = Layer.effect(
         if (denial !== undefined) return yield* botError(denial, { botId: id });
         if (input.mcpServers !== undefined) {
           for (const server of input.mcpServers) {
-            try {
-              validateBotMcpUrl(server.url);
-            } catch (cause) {
-              return yield* botError(
-                cause instanceof Error ? cause.message : "Invalid MCP server URL.",
-                { botId: id, cause },
-              );
-            }
+            yield* Effect.try({
+              try: () => validateBotMcpUrl(server.url),
+              catch: (cause) =>
+                botError(cause instanceof Error ? cause.message : "Invalid MCP server URL.", {
+                  botId: id,
+                  cause,
+                }),
+            });
           }
         }
         yield* sql
@@ -690,7 +690,10 @@ export const layer = Layer.effect(
         `.pipe(
           NodeSqliteClient.readOnly,
           Effect.mapError((cause) =>
-            botError("Could not read stored integration token.", { botId: input.botId, cause }),
+            botError("Could not read stored integration token.", {
+              ...(input.botId === undefined ? {} : { botId: input.botId }),
+              cause,
+            }),
           ),
         );
         authToken = stored[0]?.auth_token ?? null;
