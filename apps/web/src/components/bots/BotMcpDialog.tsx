@@ -64,7 +64,7 @@ export function BotMcpDialog({
   const [name, setName] = useState(server?.name ?? "Composio");
   const [url, setUrl] = useState(server?.url ?? COMPOSIO_DEFAULT_URL);
   const [authHeaderName, setAuthHeaderName] = useState(
-    server?.authHeaderName ?? (server?.kind === "http" ? "Authorization" : "x-api-key"),
+    server?.authHeaderName ?? (server?.kind === "http" ? "Authorization" : ""),
   );
   const [authToken, setAuthToken] = useState("");
   const [clearToken, setClearToken] = useState(false);
@@ -86,13 +86,19 @@ export function BotMcpDialog({
     if (next === "composio") {
       if (!name.trim() || name === "Custom MCP") setName("Composio");
       if (!url.trim()) setUrl(COMPOSIO_DEFAULT_URL);
-      if (!authHeaderName.trim() || authHeaderName === "Authorization") {
-        setAuthHeaderName("x-api-key");
+      if (authHeaderName === "Authorization" || authHeaderName === "x-api-key") {
+        setAuthHeaderName("");
       }
     } else {
       if (name === "Composio") setName("");
       if (url === COMPOSIO_DEFAULT_URL) setUrl("");
-      if (authHeaderName === "x-api-key") setAuthHeaderName("Authorization");
+      if (
+        !authHeaderName.trim() ||
+        authHeaderName === "x-api-key" ||
+        authHeaderName === "x-consumer-api-key"
+      ) {
+        setAuthHeaderName("Authorization");
+      }
     }
   };
 
@@ -217,8 +223,9 @@ export function BotMcpDialog({
               {kind === "composio" ? (
                 <p className="text-xs text-muted-foreground">
                   <T>
-                    Use Composio Connect or your toolkit session MCP URL from dashboard.composio.dev
-                    with your project API key.
+                    Paste a Consumer key (ck_... from connect.composio.dev) or a Project API key
+                    (ak_... from dashboard.composio.dev). Project keys open a Tool Router session
+                    automatically.
                   </T>
                 </p>
               ) : null}
@@ -229,8 +236,8 @@ export function BotMcpDialog({
                 <Input
                   id="bot-mcp-header"
                   maxLength={64}
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- HTTP header names
-                  placeholder={kind === "composio" ? "x-api-key" : "Authorization"}
+                  // oxlint-disable-next-line t3code/no-untranslated-copy -- HTTP header name
+                  placeholder={kind === "composio" ? gt("Auto") : "Authorization"}
                   value={authHeaderName}
                   onChange={(event) => setAuthHeaderName(event.target.value)}
                 />
@@ -247,7 +254,10 @@ export function BotMcpDialog({
                   placeholder={
                     server?.hasAuthToken && !clearToken
                       ? gt("Saved. Leave blank to keep.")
-                      : gt("Optional")
+                      : kind === "composio"
+                        ? // oxlint-disable-next-line t3code/no-untranslated-copy -- key prefix example
+                          "ck_... / ak_..."
+                        : gt("Optional")
                   }
                   value={authToken}
                   onChange={(event) => {

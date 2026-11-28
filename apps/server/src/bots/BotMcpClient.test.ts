@@ -1,9 +1,11 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Isolated HTTP fixture server for Streamable HTTP MCP tests.
 import * as NodeHttp from "node:http";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import {
   callRemoteMcpTool,
+  clearComposioSessionCacheForTests,
   listRemoteMcpTools,
   resolveMcpAuthHeader,
   validateBotMcpUrl,
@@ -13,6 +15,7 @@ describe("BotMcpClient", () => {
   const servers: Array<NodeHttp.Server> = [];
 
   afterEach(async () => {
+    clearComposioSessionCacheForTests();
     await Promise.all(
       servers.splice(0).map(
         (server) =>
@@ -92,14 +95,36 @@ describe("BotMcpClient", () => {
     return { url: `http://127.0.0.1:${address.port}/mcp`, receivedHeaders };
   };
 
-  it("resolves Composio x-api-key and HTTP Bearer defaults", () => {
+  it("resolves Composio Connect, direct Tool Router, and HTTP Bearer auth headers", () => {
     expect(
       resolveMcpAuthHeader({
         kind: "composio",
         url: "https://connect.composio.dev/mcp",
         authToken: "ck_test_123",
       }),
-    ).toEqual(["x-api-key", "ck_test_123"]);
+    ).toEqual(["x-consumer-api-key", "ck_test_123"]);
+    expect(
+      resolveMcpAuthHeader({
+        kind: "composio",
+        url: "https://connect.composio.dev/mcp",
+        authHeaderName: "x-api-key",
+        authToken: "ck_test_123",
+      }),
+    ).toEqual(["x-consumer-api-key", "ck_test_123"]);
+    expect(
+      resolveMcpAuthHeader({
+        kind: "composio",
+        url: "https://backend.composio.dev/tool_router/trs_1/mcp",
+        authToken: "ak_project_123",
+      }),
+    ).toEqual(["x-api-key", "ak_project_123"]);
+    expect(
+      resolveMcpAuthHeader({
+        kind: "composio",
+        url: "https://connect.composio.dev/mcp",
+        authToken: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+      }),
+    ).toEqual(["Authorization", "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"]);
     expect(
       resolveMcpAuthHeader({
         kind: "http",
@@ -127,12 +152,12 @@ describe("BotMcpClient", () => {
       const target = {
         kind: "composio" as const,
         url: mock.url,
-        authToken: "ck_live_abc",
+        authToken: "ak_live_abc",
       };
       const tools = yield* listRemoteMcpTools(target);
       expect(tools).toHaveLength(1);
       expect(tools[0]?.name).toBe("SLACK_SEND_MESSAGE");
-      expect(mock.receivedHeaders[0]?.["x-api-key"]).toBe("ck_live_abc");
+      expect(mock.receivedHeaders[0]?.["x-api-key"]).toBe("ak_live_abc");
       expect(mock.receivedHeaders.at(-1)?.["mcp-session-id"]).toBe("sess-123");
 
       const called = yield* callRemoteMcpTool(target, {
@@ -142,6 +167,81 @@ describe("BotMcpClient", () => {
       expect(called.isError).toBe(false);
       expect(called.text).toContain("SLACK_SEND_MESSAGE");
       expect(called.text).toContain('"text":"hi"');
+    }),
+  );
+
+  it.effect(
+    "bootstraps a Composio Tool Router session for project API keys on connect.composio.dev",
+    () =>
+      Effect.gen(function* () {
+        const mockMcp = yield* Effect.promise(() => startMockMcpServer("json"));
+        const sessionRequests: Array<{
+          readonly path: string | undefined;
+          readonly apiKey: string | string[] | undefined;
+          readonly body: Record<string, unknown>;
+        }> = [];
+        const mockBackend = NodeHttp.createServer((req, res) => {
+          let body = "";
+          req.on("data", (chunk) => {
+            body += String(chunk);
+          });
+          req.on("end", () => {
+            sessionRequests.push({
+              path: req.url,
+              apiKey: req.headers["x-api-key"],
+              body: JSON.parse(body) as Record<string, unknown>,
+            });
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                session_id: "trs_test_1",
+                mcp: {
+                  type: "http",
+                  url: mockMcp.url,
+                  headers: { "x-api-key": "ak_project_live" },
+                },
+              }),
+            );
+          });
+        });
+        servers.push(mockBackend);
+        yield* Effect.promise(
+          () => new Promise<void>((resolve) => mockBackend.listen(0, "127.0.0.1", () => resolve())),
+        );
+        const addr = mockBackend.address();
+        if (!addr || typeof addr === "string") throw new Error("Expected TCP address");
+
+        const target = {
+          kind: "composio" as const,
+          url: "https://connect.composio.dev/mcp",
+          authHeaderName: "x-api-key",
+          authToken: "ak_project_live",
+          composioApiBaseUrl: `http://127.0.0.1:${addr.port}`,
+        };
+        const tools = yield* listRemoteMcpTools(target);
+        expect(tools.map((t) => t.name)).toEqual(["SLACK_SEND_MESSAGE"]);
+        expect(sessionRequests).toHaveLength(1);
+        expect(sessionRequests[0]?.path).toBe("/api/v3/tool_router/session");
+        expect(sessionRequests[0]?.apiKey).toBe("ak_project_live");
+        expect(sessionRequests[0]?.body).toEqual({
+          user_id: "default",
+          manage_connections: { enabled: true },
+        });
+        expect(mockMcp.receivedHeaders[0]?.["x-api-key"]).toBe("ak_project_live");
+
+        // Second call reuses the cached Tool Router session.
+        yield* callRemoteMcpTool(target, { name: "SLACK_SEND_MESSAGE", arguments: { text: "yo" } });
+        expect(sessionRequests).toHaveLength(1);
+      }),
+  );
+
+  it.effect("returns a clear error when connect.composio.dev has no API key", () =>
+    Effect.gen(function* () {
+      const error = yield* listRemoteMcpTools({
+        kind: "composio",
+        url: "https://connect.composio.dev/mcp",
+      }).pipe(Effect.flip);
+      expect(error.message).toContain("Composio requires an API key");
     }),
   );
 
