@@ -3435,6 +3435,7 @@
     },
     " via un environnement associé."
   ],
+  "181a2406d8c46900": "Paramètres du bot",
   "601807baf4e25b94": "Aperçu de {name}",
   "922a18febd2c86d7": "Aperçu de l’image",
   "932e6e0577492ff3": "Audio indisponible",
@@ -4522,6 +4523,8 @@
   "04dd955e428e1430": "Envoi de la pièce jointe",
   "d56fa7a67d6daa37": "Aperçu de {label}",
   "d4864819331ed9fc": "Télécharger {label}",
+  "d1ab094d4aacaed7": "Discussion lancée",
+  "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "L’instantané est trop volumineux pour être copié.",
   "c036ab3d20c54b5b": "Vous",

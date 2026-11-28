@@ -58,6 +58,9 @@
     "f44721a9447f26b3": "Working",
     "ddf930781c5cda30": "Never woken",
     "e3eda4d9d996f2a2": "Woke {time}",
+    "181a2406d8c46900": "Bot settings",
+    "d1ab094d4aacaed7": "Started chat",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Create named assistants with their own chat and memory, and wake them on a schedule. Manage them in",
       " ",
@@ -130,6 +133,9 @@
     "f44721a9447f26b3": "Arbeitet",
     "ddf930781c5cda30": "Nie aufgeweckt",
     "e3eda4d9d996f2a2": "Aufgewacht {time}",
+    "181a2406d8c46900": "Bot-Einstellungen",
+    "d1ab094d4aacaed7": "Chat gestartet",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Erstelle benannte Assistenten mit eigenem Chat und Speicher und wecke sie nach Zeitplan. Verwalte sie unter",
       " ",
@@ -202,6 +208,9 @@
     "f44721a9447f26b3": "Trabajando",
     "ddf930781c5cda30": "Nunca activado",
     "e3eda4d9d996f2a2": "Activado {time}",
+    "181a2406d8c46900": "Ajustes del bot",
+    "d1ab094d4aacaed7": "Chat iniciado",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Crea asistentes con nombre, con su propio chat y memoria, y actívalos según una programación. Gestiónalos en",
       " ",
@@ -274,6 +283,9 @@
     "f44721a9447f26b3": "En cours",
     "ddf930781c5cda30": "Jamais réveillé",
     "e3eda4d9d996f2a2": "Réveillé {time}",
+    "181a2406d8c46900": "Paramètres du bot",
+    "d1ab094d4aacaed7": "Discussion lancée",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Créez des assistants nommés avec leur propre discussion et mémoire, et réveillez-les selon une planification. Gérez-les dans",
       " ",
@@ -346,6 +358,9 @@
     "f44721a9447f26b3": "作業中",
     "ddf930781c5cda30": "未起動",
     "e3eda4d9d996f2a2": "{time}に起動",
+    "181a2406d8c46900": "ボット設定",
+    "d1ab094d4aacaed7": "チャットを開始しました",
+    "ae4ee49c01c45edf": "ボット",
     "1778854b36996cc5": [
       "専用のチャットとメモリを持つ名前付きアシスタントを作成し、スケジュールで起動します。",
       {
@@ -416,6 +431,9 @@
     "f44721a9447f26b3": "작업 중",
     "ddf930781c5cda30": "깨운 적 없음",
     "e3eda4d9d996f2a2": "{time}에 깨어남",
+    "181a2406d8c46900": "봇 설정",
+    "d1ab094d4aacaed7": "채팅 시작됨",
+    "ae4ee49c01c45edf": "봇",
     "1778854b36996cc5": [
       "자체 채팅과 메모리를 가진 이름 있는 어시스턴트를 만들고 일정에 따라 깨웁니다.",
       " ",
@@ -488,6 +506,9 @@
     "f44721a9447f26b3": "Pracuje",
     "ddf930781c5cda30": "Nigdy nie wybudzony",
     "e3eda4d9d996f2a2": "Wybudzony {time}",
+    "181a2406d8c46900": "Ustawienia bota",
+    "d1ab094d4aacaed7": "Rozpoczęto czat",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Twórz nazwanych asystentów z własnym czatem i pamięcią oraz budź ich według harmonogramu. Zarządzaj nimi w",
       " ",
@@ -560,6 +581,9 @@
     "f44721a9447f26b3": "Trabalhando",
     "ddf930781c5cda30": "Nunca acordou",
     "e3eda4d9d996f2a2": "Acordou {time}",
+    "181a2406d8c46900": "Configurações do bot",
+    "d1ab094d4aacaed7": "Chat iniciado",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Crie assistentes com nome, chat e memória próprios e acorde-os em um agendamento. Gerencie-os em",
       " ",
@@ -632,6 +656,9 @@
     "f44721a9447f26b3": "Работает",
     "ddf930781c5cda30": "Ни разу не просыпался",
     "e3eda4d9d996f2a2": "Проснулся {time}",
+    "181a2406d8c46900": "Настройки бота",
+    "d1ab094d4aacaed7": "Чат запущен",
+    "ae4ee49c01c45edf": "Бот",
     "1778854b36996cc5": [
       "Создавайте именованных ассистентов с собственным чатом и памятью и запускайте их по расписанию. Управляйте ими в разделе",
       " ",
@@ -704,6 +731,9 @@
     "f44721a9447f26b3": "Arbetar",
     "ddf930781c5cda30": "Aldrig väckt",
     "e3eda4d9d996f2a2": "Vaknade {time}",
+    "181a2406d8c46900": "Botinställningar",
+    "d1ab094d4aacaed7": "Chatt startad",
+    "ae4ee49c01c45edf": "Bot",
     "1778854b36996cc5": [
       "Skapa namngivna assistenter med egen chatt och minne och väck dem enligt schema. Hantera dem i",
       " ",
@@ -776,6 +806,9 @@
     "f44721a9447f26b3": "运行中",
     "ddf930781c5cda30": "从未唤醒",
     "e3eda4d9d996f2a2": "{time}唤醒",
+    "181a2406d8c46900": "机器人设置",
+    "d1ab094d4aacaed7": "已开始对话",
+    "ae4ee49c01c45edf": "机器人",
     "1778854b36996cc5": [
       "创建具有独立对话和记忆的命名助手，并按计划唤醒它们。可在",
       {

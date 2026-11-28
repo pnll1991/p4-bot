@@ -3435,6 +3435,7 @@
     },
     " via en länkad miljö."
   ],
+  "181a2406d8c46900": "Botinställningar",
   "601807baf4e25b94": "Förhandsvisa {name}",
   "922a18febd2c86d7": "Förhandsvisa bild",
   "932e6e0577492ff3": "Ljudet är inte tillgängligt",
@@ -4522,6 +4523,8 @@
   "04dd955e428e1430": "Skickar bilaga",
   "d56fa7a67d6daa37": "Förhandsvisa {label}",
   "d4864819331ed9fc": "Ladda ned {label}",
+  "d1ab094d4aacaed7": "Chatt startad",
+  "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "Ögonblicksbilden är för stor för att kopieras.",
   "c036ab3d20c54b5b": "Du",

@@ -3434,6 +3434,7 @@
     },
     " przez powiązane środowisko."
   ],
+  "181a2406d8c46900": "Ustawienia bota",
   "601807baf4e25b94": "Podgląd {name}",
   "922a18febd2c86d7": "Podgląd obrazu",
   "932e6e0577492ff3": "Dźwięk niedostępny",
@@ -4495,6 +4496,8 @@
   "04dd955e428e1430": "Wysyłanie załącznika",
   "d56fa7a67d6daa37": "Podejrzyj {label}",
   "d4864819331ed9fc": "Pobierz {label}",
+  "d1ab094d4aacaed7": "Rozpoczęto czat",
+  "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "Migawka jest za duża, aby ją skopiować.",
   "c036ab3d20c54b5b": "Ty",

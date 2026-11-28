@@ -36,6 +36,7 @@ import {
 import ChatMarkdown from "../ChatMarkdown";
 import {
   ArrowRightIcon,
+  BotIcon,
   CalendarClockIcon,
   ChevronDownIcon,
   DownloadIcon,
@@ -49,6 +50,7 @@ import {
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
+import { parseBotWakeMessage, type ParsedBotWakeMessage } from "../bots/bots.logic";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -287,6 +289,11 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
 
 function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const presentation = resolveUserMessagePresentation(row.message);
+  const botWake =
+    presentation.attribution === "t3code" || presentation.attribution === "automation"
+      ? parseBotWakeMessage(presentation.text)
+      : null;
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock
       opening={ctx.workflowOpening}
@@ -300,7 +307,9 @@ function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "messag
       fromEnvironmentId={row.message.linkedSender?.environmentId ?? null}
       toEnvironmentId={ctx.activeThreadEnvironmentId}
     />
-  ) : resolveUserMessagePresentation(row.message).attribution === "automation" ? (
+  ) : botWake !== null ? (
+    <BotWakeMessageRow row={row} wake={botWake} />
+  ) : presentation.attribution === "automation" ? (
     <AutomationMessageRow row={row} />
   ) : (
     <UserTimelineRow row={row} />
@@ -347,6 +356,60 @@ function ThreadMovedRow(props: {
         </span>
       }
     />
+  );
+}
+
+/** Bot wake messages carry an internal persona/notes preamble; fold them so the chat stays clean. */
+function BotWakeMessageRow({
+  row,
+  wake,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  wake: ParsedBotWakeMessage;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const [expanded, setExpanded] = useState(false);
+  const revealRef = findRevealRef(() => setExpanded(true));
+  const summary = wake.isKickoff
+    ? gt("Started chat")
+    : wake.reason !== "its owner"
+      ? wake.reason
+      : (wake.prompt.split(/\r?\n/, 1)[0] ?? "");
+  const bodyMounted = expanded || ctx.findActive;
+
+  return (
+    <div className="group flex flex-col items-end gap-1" data-user-message-attribution="t3code">
+      <div
+        className={cn(
+          "min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground",
+          BUBBLE_CHIP_CLASS_NAME,
+          expanded && "w-full",
+        )}
+        data-user-message-bubble=""
+      >
+        <MessageAuthorHeading>{gt("Bot")}</MessageAuthorHeading>
+        <FoldedMessageHeader
+          icon={BotIcon}
+          label={gt("Bot")}
+          fitLabel
+          summary={summary}
+          expanded={expanded}
+          onToggle={() => setExpanded((value) => !value)}
+        />
+        {bodyMounted ? (
+          <div
+            ref={revealRef}
+            hidden={!expanded}
+            className={cn("px-3 pb-3", !ctx.findActive && "max-h-96 overflow-auto")}
+            data-thread-find-text="true"
+          >
+            <UserMessageBody text={wake.prompt} skills={ctx.skills} markdownCwd={ctx.markdownCwd} />
+          </div>
+        ) : null}
+      </div>
+      <UserMessageProjectedStatus row={row} />
+    </div>
   );
 }
 

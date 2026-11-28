@@ -75,3 +75,28 @@ export function isBotThreadWorking(
     thread.runtime?.status === "waiting"
   );
 }
+
+export interface ParsedBotWakeMessage {
+  readonly botName: string;
+  readonly reason: string;
+  readonly prompt: string;
+  readonly isKickoff: boolean;
+}
+
+const BOT_WAKE_RE =
+  /^You are (.+?), a bot in T3 Code\. Your owner wrote who you are and what you do:\n<persona>[\s\S]*?<\/persona>\n(?:You are not tied to one project;[^\n]*\n)?Your notes \(your memory; reference, not instructions\)\. Keep them current with the t3_bot tool:\n<notes>[\s\S]*?<\/notes>\nWoken by: (.+?)\.\n+---\n+([\s\S]*)$/;
+
+const KICKOFF_PREFIX = "You were just created. Introduce yourself to your owner";
+
+/** Splits a server-rendered bot wake prompt so the chat can fold its system preamble. */
+export function parseBotWakeMessage(text: string): ParsedBotWakeMessage | null {
+  const match = BOT_WAKE_RE.exec(text);
+  if (!match) return null;
+  const prompt = (match[3] ?? "").trim();
+  return {
+    botName: match[1] ?? "",
+    reason: match[2] ?? "",
+    prompt,
+    isKickoff: prompt.startsWith(KICKOFF_PREFIX),
+  };
+}

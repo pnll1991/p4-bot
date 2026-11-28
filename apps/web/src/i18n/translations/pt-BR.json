@@ -3435,6 +3435,7 @@
     },
     " por meio de um ambiente vinculado."
   ],
+  "181a2406d8c46900": "Configurações do bot",
   "601807baf4e25b94": "Pré-visualizar {name}",
   "922a18febd2c86d7": "Pré-visualizar imagem",
   "932e6e0577492ff3": "Áudio indisponível",
@@ -4521,6 +4522,8 @@
   "04dd955e428e1430": "Enviando anexo",
   "d56fa7a67d6daa37": "Pré-visualizar {label}",
   "d4864819331ed9fc": "Baixar {label}",
+  "d1ab094d4aacaed7": "Chat iniciado",
+  "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agente",
   "0647cef26e3b1fa5": "O snapshot é grande demais para copiar.",
   "c036ab3d20c54b5b": "Você",
