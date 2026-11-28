@@ -15,7 +15,9 @@ export function useBotEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   const configs = useServerConfigs();
   return connectedIds.filter((id) => {
     const config = configs.get(id);
-    return config?.settings.botsEnabled === true && config.environment.capabilities.bots === true;
+    return (
+      config?.settings?.botsEnabled === true && config.environment?.capabilities?.bots === true
+    );
   });
 }
 
@@ -25,7 +27,7 @@ const botHomeThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
   const keys = new Set<string>();
   for (const environmentId of connectedIds) {
     const config = configs.get(environmentId);
-    if (config?.settings.botsEnabled !== true || config.environment.capabilities.bots !== true) {
+    if (config?.settings?.botsEnabled !== true || config.environment?.capabilities?.bots !== true) {
       continue;
     }
     const result = get(serverEnvironment.botsLive({ environmentId, input: {} }));
