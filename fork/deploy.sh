@@ -9,6 +9,7 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$HOME/.config/vite-plus/env" ] && . "$HOME/.config/vite-plus/env"
+command -v vp >/dev/null 2>&1 || PATH="$repo/node_modules/.bin:$PATH"
 app="${T3_BOTS_APP:-$HOME/.local/share/t3-bots/app}"
 data="${T3_BOTS_HOME:-$HOME/.t3-bots}"
 port="${T3_BOTS_PORT:-3790}"
@@ -29,6 +30,7 @@ fi
 if [ -e "$app/.git" ]; then
   git -C "$app" checkout -q --detach "$rev"
 else
+  git -C "$repo" worktree prune
   mkdir -p "$(dirname "$app")"
   git -C "$repo" worktree add -q --detach "$app" "$rev"
 fi

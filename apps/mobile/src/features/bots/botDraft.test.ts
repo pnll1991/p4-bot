@@ -18,9 +18,7 @@ const bot = {
   name: "Triage",
   persona: "Triage issues",
   notes: "memory",
-  projectId: "project-1",
   threadId: null,
-  workspaceStrategy: { type: "worktree", baseRef: "main" },
   modelSelection: model,
   runtimeMode: "approval-required",
   interactionMode: "plan",
@@ -31,30 +29,26 @@ const bot = {
 } as unknown as Bot;
 
 describe("bot draft", () => {
-  it("needs a name, project and model", () => {
-    const draft = createBotDraft(null, null);
+  it("needs a name and model", () => {
+    const draft = createBotDraft(null);
     expect(botDraftProblem(draft)).toBe("name");
     expect(botDraftProblem({ ...draft, name: "  " })).toBe("name");
-    expect(botDraftProblem({ ...draft, name: "A" })).toBe("project");
-    expect(botDraftProblem({ ...draft, name: "A", projectId: "p" as never })).toBe("model");
-    expect(
-      botDraftProblem({ ...draft, name: "A", projectId: "p" as never, modelSelection: model }),
-    ).toBeNull();
+    expect(botDraftProblem({ ...draft, name: "A" })).toBe("model");
+    expect(botDraftProblem({ ...draft, name: "A", modelSelection: model })).toBeNull();
     expect(botDraftProblem({ ...editBotDraft(bot), persona: "x".repeat(4001) })).toBe("tooLong");
   });
 
-  it("creates with a root workspace and omits notes only on edits that kept them", () => {
+  it("omits notes only on edits that kept them", () => {
     const created = botUpsertInput({
-      ...createBotDraft("p" as never, model),
+      ...createBotDraft(model),
       name: " A ",
     });
-    expect(created).toMatchObject({ name: "A", workspaceStrategy: { type: "root" }, notes: "" });
+    expect(created).toMatchObject({ name: "A", notes: "" });
     expect(created).not.toHaveProperty("id");
 
     const kept = botUpsertInput(editBotDraft(bot));
     expect(kept).toMatchObject({ id: "bot-1", runtimeMode: "approval-required" });
     expect(kept).not.toHaveProperty("notes");
-    expect(kept?.workspaceStrategy).toEqual(bot.workspaceStrategy);
     expect(botUpsertInput({ ...editBotDraft(bot), notes: "new" })?.notes).toBe("new");
   });
 

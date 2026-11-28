@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentId,
   ModelSelection,
-  ProjectId,
   ProviderInstanceId,
   RuntimeMode,
 } from "@t3tools/contracts";
@@ -12,7 +11,6 @@ import { useGT, useMessages } from "gt-react";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useProjects } from "../../state/entities";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
@@ -23,29 +21,24 @@ import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 /**
- * The model the bot runs with, falling back to the project's default until one is picked.
+ * The model the bot runs with, falling back to the environment's default until one is picked.
  * Null while no provider is usable.
  */
 export function useBotModelSelection(
   environmentId: EnvironmentId,
-  projectId: ProjectId | "",
   picked: ModelSelection | null,
 ): ModelSelection | null {
-  const project = useProjects().find(
-    (entry) => entry.environmentId === environmentId && entry.id === projectId,
-  );
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const entries = providerInstanceEntriesFor(providers, settings, project?.id ?? null);
+  const entries = providerInstanceEntriesFor(providers, settings, null);
   return picked && entries.some((entry) => entry.instanceId === picked.instanceId && entry.enabled)
     ? picked
-    : scheduledTaskDefaultModel(settings, project ?? null, entries);
+    : scheduledTaskDefaultModel(settings, null, entries);
 }
 
 export function BotModelFields({
   environmentId,
-  projectId,
   selection,
   runtimeMode,
   disabled,
@@ -53,7 +46,6 @@ export function BotModelFields({
   onRuntimeModeChange,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId | "";
   /** From {@link useBotModelSelection}. */
   readonly selection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
@@ -63,13 +55,10 @@ export function BotModelFields({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const project = useProjects().find(
-    (entry) => entry.environmentId === environmentId && entry.id === projectId,
-  );
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const entries = providerInstanceEntriesFor(providers, settings, project?.id ?? null);
+  const entries = providerInstanceEntriesFor(providers, settings, null);
   const instanceId = selection?.instanceId ?? entries[0]?.instanceId ?? ("" as ProviderInstanceId);
   const model = selection?.model ?? "";
   const entry = entries.find((candidate) => candidate.instanceId === instanceId);

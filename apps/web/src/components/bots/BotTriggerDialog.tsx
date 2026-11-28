@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   MIN_SCHEDULED_TASK_INTERVAL_MS,
+  ProjectId,
   type Bot,
   type EnvironmentId,
   type ScheduledTask,
@@ -66,7 +67,7 @@ export function BotTriggerDialog({
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const [draft, setDraft] = useState<DraftState>(() =>
-    task === null ? { ...EMPTY_DRAFT, projectId: bot.projectId } : taskToDraft(task),
+    task === null ? { ...EMPTY_DRAFT } : taskToDraft(task),
   );
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     label: "bot trigger upsert",
@@ -91,15 +92,15 @@ export function BotTriggerDialog({
       reportBotFailure(gt("Invalid interval"), gt("Enter an interval of at least one minute."));
       return;
     }
-    // The server runs triggers with the bot's own project, model and runtime; these satisfy the shape.
+    // The server resolves the bot's Scratch home and modes; these satisfy the task input shape.
     const input: ScheduledTaskUpsertInput = {
       ...(task === null ? {} : { id: task.id, requireExisting: true }),
       title: draft.title.trim(),
       prompt: draft.prompt.trim(),
       enabled: draft.enabled,
       schedule,
-      projectId: bot.projectId,
-      workspaceStrategy: bot.workspaceStrategy,
+      projectId: ProjectId.make("bot-home"),
+      workspaceStrategy: { type: "root" },
       modelSelection: bot.modelSelection,
       runtimeMode: bot.runtimeMode,
       interactionMode: bot.interactionMode,

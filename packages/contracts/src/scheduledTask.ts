@@ -262,7 +262,7 @@ export const ScheduledTask = Schema.Struct({
   lastRunError: Schema.NullOr(Schema.String),
   runCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   webhook: Schema.optional(ScheduledTaskWebhookEndpoint),
-  /** A bot trigger wakes this bot's home thread; the bot's project, model and runtime mode apply. */
+  /** A bot trigger wakes this bot's home thread; the bot's model and runtime mode apply. */
   botId: Schema.optional(BotId),
   /** Why the task cannot run regardless of `enabled`, such as a managed policy refusing webhooks. */
   blockedByPolicy: Schema.optionalKey(Schema.String),

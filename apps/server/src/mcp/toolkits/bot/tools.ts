@@ -28,7 +28,6 @@ const BotTool = Tool.make("t3_bot", {
         Schema.Struct({
           id: BotId,
           name: Schema.String,
-          projectId: Schema.String,
           enabled: Schema.Boolean,
         }),
       ),

@@ -31,7 +31,7 @@ import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useProject, useServerConfigs, waitForThreadShell } from "../../state/entities";
+import { useServerConfigs, waitForThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
@@ -75,7 +75,6 @@ export function BotEditor({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const project = useProject({ environmentId, projectId: bot.projectId });
   const managedPolicy = useServerConfigs().get(environmentId)?.managedPolicy;
   const canEdit = useAtomValue(serverEnvironment.upsertBot.permissionAtom(environmentId));
   const [draft, setDraft] = useState<BotDraft>({});
@@ -89,11 +88,7 @@ export function BotEditor({
   const persona = draft.persona ?? bot.persona;
   const notes = draft.notes ?? bot.notes;
   const runtimeMode = draft.runtimeMode ?? bot.runtimeMode;
-  const selection = useBotModelSelection(
-    environmentId,
-    bot.projectId,
-    draft.modelSelection ?? bot.modelSelection,
-  );
+  const selection = useBotModelSelection(environmentId, draft.modelSelection ?? bot.modelSelection);
   const dirty =
     (draft.name !== undefined && draft.name !== bot.name) ||
     (draft.persona !== undefined && draft.persona !== bot.persona) ||
@@ -121,8 +116,6 @@ export function BotEditor({
         persona: persona.trim(),
         // Only notes the owner edited are sent; otherwise the bot's own latest notes stay.
         ...(draft.notes === undefined ? {} : { notes: draft.notes }),
-        projectId: bot.projectId,
-        workspaceStrategy: bot.workspaceStrategy,
         modelSelection: selection,
         runtimeMode: clampManagedRuntimeMode(managedPolicy, runtimeMode) ?? runtimeMode,
         interactionMode: bot.interactionMode,
@@ -187,7 +180,7 @@ export function BotEditor({
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-medium">{bot.name}</h2>
           <p className="truncate text-sm text-muted-foreground">
-            {project?.title} · <BotStatusLine bot={bot} environmentId={environmentId} />
+            <BotStatusLine bot={bot} environmentId={environmentId} />
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -252,7 +245,6 @@ export function BotEditor({
         </Field>
         <BotModelFields
           environmentId={environmentId}
-          projectId={bot.projectId}
           selection={selection}
           runtimeMode={runtimeMode}
           disabled={busy || !canEdit}

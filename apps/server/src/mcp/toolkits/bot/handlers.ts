@@ -22,10 +22,9 @@ const handlers = {
         if (input.action === "list") {
           const { bots: all } = yield* bots.list().pipe(Effect.mapError(refused));
           return {
-            bots: all.map(({ id, name, projectId, enabled }) => ({
+            bots: all.map(({ id, name, enabled }) => ({
               id,
               name,
-              projectId,
               enabled,
             })),
           };

@@ -14,7 +14,6 @@ import {
   type BotWakeResult,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
-  type ProjectId,
   type ScheduledTaskId,
   ThreadId,
   BOT_NOTES_MAX_LENGTH,
@@ -44,9 +43,6 @@ import * as ServerSettings from "../serverSettings.ts";
 
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 const decodeBot = Schema.decodeUnknownEffect(Bot);
-const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Bot.fields.workspaceStrategy),
-);
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Bot.fields.modelSelection),
 );
@@ -64,9 +60,7 @@ interface BotRow {
   readonly name: string;
   readonly persona: string;
   readonly notes: string;
-  readonly project_id: string;
   readonly thread_id: string | null;
-  readonly workspace_strategy_json: string;
   readonly model_selection_json: string;
   readonly runtime_mode: string;
   readonly interaction_mode: string;
@@ -101,6 +95,7 @@ export function renderWakePrompt(
   return [
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
     `<persona>${fence(bot.persona, "persona")}</persona>`,
+    "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
     `<notes>${fence(bot.notes, "notes")}</notes>`,
     `Woken by: ${reason}.`,
@@ -138,13 +133,6 @@ export class BotService extends Context.Service<
     }) => Effect.Effect<Bot | null, BotError>;
     /** The thread is gone: the next wake launches a new home thread. */
     readonly unbindThread: (threadId: ThreadId) => Effect.Effect<void, BotError>;
-    /** Points bots whose home thread moved at the project it moved to. */
-    readonly moveThreadBots: (input: {
-      readonly threadIds: ReadonlyArray<ThreadId>;
-      readonly projectId: ProjectId;
-    }) => Effect.Effect<void, BotError>;
-    /** Deletes the project's bots and their triggers. */
-    readonly deleteForProject: (projectId: ProjectId) => Effect.Effect<void, BotError>;
     /** Fires when bots deleted triggers, so scheduled task lists can refresh. */
     readonly subscribeTriggerChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
   }
@@ -160,16 +148,13 @@ function botError(message: string, input?: { botId?: BotId; cause?: unknown }) {
 
 const decodeRow = Effect.fnUntraced(
   function* (row: BotRow) {
-    const workspaceStrategy = yield* decodeWorkspaceStrategyJson(row.workspace_strategy_json);
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
       persona: row.persona,
       notes: row.notes,
-      projectId: row.project_id,
       threadId: row.thread_id,
-      workspaceStrategy,
       modelSelection,
       runtimeMode: row.runtime_mode,
       interactionMode: row.interaction_mode,
@@ -295,25 +280,13 @@ export const layer = Layer.effect(
           runtimeMode: input.runtimeMode,
         });
         if (denial !== undefined) return yield* botError(denial, { botId: id });
-        // A folder that is not a Git repository, Scratch included, cannot hold a worktree.
-        const workspaceStrategy =
-          input.workspaceStrategy.type === "worktree" &&
-          ((yield* managedFolders.isScratchProject(input.projectId)) ||
-            (yield* threadLaunch.isNonGitProject(input.projectId)))
-            ? ({ type: "root" } as const)
-            : input.workspaceStrategy;
-        // A home thread belongs to its project, so moving the bot leaves it for a new one.
-        const threadId =
-          existing === null || existing.projectId !== input.projectId ? null : existing.threadId;
         yield* sql`
           INSERT INTO bots (
-            bot_id, name, persona, notes, project_id, thread_id, workspace_strategy_json,
-            model_selection_json, runtime_mode, interaction_mode, enabled, created_at,
-            updated_at, last_woke_at
+            bot_id, name, persona, notes, thread_id, model_selection_json,
+            runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
           ) VALUES (
             ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
-            ${input.projectId}, ${threadId}, ${stringify(workspaceStrategy)},
-            ${stringify(input.modelSelection)}, ${input.runtimeMode},
+            ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
             ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
             ${now}, ${existing?.lastWokeAt ?? null}
           )
@@ -322,12 +295,6 @@ export const layer = Layer.effect(
             persona = excluded.persona,
             -- The bot edits its own notes; a save that omits them must not undo that.
             notes = CASE WHEN ${input.notes === undefined ? 0 : 1} = 1 THEN excluded.notes ELSE bots.notes END,
-            project_id = excluded.project_id,
-            thread_id = CASE
-              WHEN excluded.project_id != bots.project_id THEN NULL
-              ELSE bots.thread_id
-            END,
-            workspace_strategy_json = excluded.workspace_strategy_json,
             model_selection_json = excluded.model_selection_json,
             runtime_mode = excluded.runtime_mode,
             interaction_mode = excluded.interaction_mode,
@@ -387,18 +354,6 @@ export const layer = Layer.effect(
       },
     );
 
-    const deleteForProject: BotService["Service"]["deleteForProject"] = Effect.fn(
-      "BotService.deleteForProject",
-    )(function* (projectId) {
-      const rows = yield* sql<{ bot_id: string }>`
-        SELECT bot_id FROM bots WHERE project_id = ${projectId}
-      `.pipe(
-        Effect.andThen((bots) => deleteBots(bots.map((row) => row.bot_id))),
-        Effect.mapError((cause) => botError("Could not delete the project's bots.", { cause })),
-      );
-      return rows;
-    });
-
     const unbindThread: BotService["Service"]["unbindThread"] = Effect.fn(
       "BotService.unbindThread",
     )(function* (threadId) {
@@ -406,18 +361,6 @@ export const layer = Layer.effect(
         UPDATE bots SET thread_id = NULL WHERE thread_id = ${threadId} RETURNING bot_id
       `.pipe(Effect.mapError((cause) => botError("Could not unbind the bot's thread.", { cause })));
       if (unbound.length > 0) yield* notifyChanged;
-    });
-
-    const moveThreadBots: BotService["Service"]["moveThreadBots"] = Effect.fn(
-      "BotService.moveThreadBots",
-    )(function* (input) {
-      if (input.threadIds.length === 0) return;
-      const moved = yield* sql<{ bot_id: string }>`
-        UPDATE bots SET project_id = ${input.projectId}
-        WHERE project_id != ${input.projectId} AND thread_id IN ${sql.in(input.threadIds)}
-        RETURNING bot_id
-      `.pipe(Effect.mapError((cause) => botError("Could not move the thread's bots.", { cause })));
-      if (moved.length > 0) yield* notifyChanged;
     });
 
     const updateNotes: BotService["Service"]["updateNotes"] = Effect.fn("BotService.updateNotes")(
@@ -435,6 +378,12 @@ export const layer = Layer.effect(
       },
     );
 
+    const scratchProjectId = (botId: BotId) =>
+      managedFolders.ensureScratchProject.pipe(
+        Effect.map((scratch) => scratch.projectId),
+        Effect.mapError((cause) => botError(cause.message, { botId, cause })),
+      );
+
     // The home thread, if it is still there and open; otherwise the bot needs a new one.
     const liveHomeThread = Effect.fn("BotService.liveHomeThread")(function* (bot: Bot) {
       if (bot.threadId === null) return null;
@@ -442,7 +391,9 @@ export const layer = Layer.effect(
         .getThreadShell(bot.threadId)
         .pipe(Effect.orElseSucceed(() => undefined));
       // An unconfirmed lookup keeps the binding rather than launching a second home thread.
-      if (shell === undefined) return { threadId: bot.threadId, projectId: bot.projectId };
+      if (shell === undefined) {
+        return { threadId: bot.threadId, projectId: yield* scratchProjectId(bot.id) };
+      }
       if (shell === null || shell.deletedAt != null || shell.archivedAt != null) return null;
       return { threadId: bot.threadId, projectId: shell.projectId };
     });
@@ -496,13 +447,13 @@ export const layer = Layer.effect(
           : yield* threadLaunch
               .launch({
                 commandId: request.commandId,
-                projectId: bot.projectId,
+                projectId: yield* scratchProjectId(id),
                 title: bot.name,
                 titleRenamed: true,
                 modelSelection: bot.modelSelection,
                 runtimeMode: bot.runtimeMode,
                 interactionMode: bot.interactionMode,
-                workspaceStrategy: bot.workspaceStrategy,
+                workspaceStrategy: { type: "root" },
                 initialMessage: {
                   messageId: request.messageId,
                   ...(request.scheduledTaskId === undefined
@@ -578,8 +529,6 @@ export const layer = Layer.effect(
       wakeFor,
       updateNotes,
       unbindThread,
-      moveThreadBots,
-      deleteForProject,
       subscribeTriggerChanges: PubSub.subscribe(triggerChangesPubSub).pipe(
         Effect.map(Stream.fromSubscription),
       ),

@@ -6,7 +6,6 @@ import {
   type Bot,
   type BotUpsertInput,
   type ModelSelection,
-  type ProjectId,
   type ScheduledTask,
 } from "@t3tools/contracts";
 
@@ -18,16 +17,12 @@ export type BotDraft = {
   readonly name: string;
   readonly persona: string;
   readonly notes: string;
-  readonly projectId: ProjectId | null;
   readonly modelSelection: ModelSelection | null;
   readonly enabled: boolean;
 };
 
-export function createBotDraft(
-  projectId: ProjectId | null,
-  modelSelection: ModelSelection | null,
-): BotDraft {
-  return { bot: null, name: "", persona: "", notes: "", projectId, modelSelection, enabled: true };
+export function createBotDraft(modelSelection: ModelSelection | null): BotDraft {
+  return { bot: null, name: "", persona: "", notes: "", modelSelection, enabled: true };
 }
 
 export function editBotDraft(bot: Bot): BotDraft {
@@ -36,7 +31,6 @@ export function editBotDraft(bot: Bot): BotDraft {
     name: bot.name,
     persona: bot.persona,
     notes: bot.notes,
-    projectId: bot.projectId,
     modelSelection: bot.modelSelection,
     enabled: bot.enabled,
   };
@@ -51,13 +45,12 @@ export function botDraftHasChanges(initial: BotDraft, current: BotDraft): boolea
     initial.name !== current.name ||
     initial.persona !== current.persona ||
     initial.notes !== current.notes ||
-    initial.projectId !== current.projectId ||
     initial.enabled !== current.enabled ||
     !sameModel(initial.modelSelection, current.modelSelection)
   );
 }
 
-export type BotDraftProblem = "name" | "project" | "model" | "tooLong";
+export type BotDraftProblem = "name" | "model" | "tooLong";
 
 /** The first reason the draft cannot be saved, or null when it can. */
 export function botDraftProblem(draft: BotDraft): BotDraftProblem | null {
@@ -70,20 +63,19 @@ export function botDraftProblem(draft: BotDraft): BotDraftProblem | null {
   ) {
     return "tooLong";
   }
-  if (draft.projectId === null) return "project";
   if (draft.modelSelection === null) return "model";
   return null;
 }
 
 /**
- * The save input, or null while the draft is incomplete. An edit keeps the bot's workspace and
- * modes, and sends notes only when the owner changed them, so a bot's own newer notes survive.
+ * The save input, or null while the draft is incomplete. An edit keeps the bot's modes, and sends
+ * notes only when the owner changed them, so a bot's own newer notes survive.
  */
 export function botUpsertInput(
   draft: BotDraft,
   modelSelection: ModelSelection | null = draft.modelSelection,
 ): BotUpsertInput | null {
-  if (botDraftProblem(draft) !== null || draft.projectId === null || modelSelection === null) {
+  if (botDraftProblem(draft) !== null || modelSelection === null) {
     return null;
   }
   const { bot } = draft;
@@ -92,8 +84,6 @@ export function botUpsertInput(
     name: draft.name.trim(),
     persona: draft.persona,
     ...(bot === null || draft.notes !== bot.notes ? { notes: draft.notes } : {}),
-    projectId: draft.projectId,
-    workspaceStrategy: bot?.workspaceStrategy ?? { type: "root" },
     modelSelection,
     runtimeMode: bot?.runtimeMode ?? "full-access",
     interactionMode: bot?.interactionMode ?? "default",

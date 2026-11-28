@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Bot, EnvironmentId, ProjectId, ScheduledTask } from "@t3tools/contracts";
+import type { Bot, ScheduledTask } from "@t3tools/contracts";
 
 import {
   botInitial,
-  botProjectChoices,
   botStatus,
   botStatusLabel,
   botTriggers,
@@ -56,7 +55,7 @@ describe("bot lists", () => {
   });
 });
 
-describe("home thread and projects", () => {
+describe("home thread", () => {
   it("is working while a turn runs, unless it only waits on another thread", () => {
     expect(isBotThreadWorking(null)).toBe(false);
     expect(isBotThreadWorking({ runtime: { status: "running" } })).toBe(true);
@@ -65,26 +64,5 @@ describe("home thread and projects", () => {
     );
     expect(isBotThreadWorking({ runtime: { status: "waiting" } })).toBe(true);
     expect(isBotThreadWorking({ runtime: { status: "idle" } })).toBe(false);
-  });
-
-  it("offers open projects of the environment, pinned first, and keeps the current one", () => {
-    const env = "env-1" as EnvironmentId;
-    const project = (id: string, patch: object = {}) => ({
-      environmentId: env,
-      id: id as ProjectId,
-      ...patch,
-    });
-    const projects = [
-      project("a"),
-      project("b", { pinnedAt: "2026-01-01T00:00:00.000Z" }),
-      project("c", { archivedAt: "2026-01-01T00:00:00.000Z" }),
-      { ...project("d"), environmentId: "env-2" as EnvironmentId },
-    ];
-    expect(botProjectChoices(projects, env).map((entry) => entry.id)).toEqual(["b", "a"]);
-    expect(botProjectChoices(projects, env, "c" as ProjectId).map((entry) => entry.id)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
   });
 });

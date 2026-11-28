@@ -1557,8 +1557,8 @@ export const layer = Layer.effect(
       // keep their run history, and so real load failures propagate instead
       // of silently resetting an existing row.
       const existingTask = yield* findTask(id);
-      // A bot trigger runs in its bot's home thread, project and modes, so the bot's values
-      // replace whatever the form carried; they show in the list but never decide a run.
+      // A bot trigger runs in its bot's home thread and modes, so the bot's values replace
+      // whatever the form carried; the scratch project satisfies the task row's project column.
       const botId = requested.botId ?? existingTask?.botId;
       const bot =
         botId === undefined
@@ -1576,14 +1576,20 @@ export const layer = Layer.effect(
                   ),
                 ),
             });
-      const input: ScheduledTaskUpsertInput =
+      const botProjectId =
         bot === null
+          ? null
+          : (yield* managedFolders.ensureScratchProject.pipe(
+              Effect.mapError((cause) => taskError(cause.message, { taskId: id, cause })),
+            )).projectId;
+      const input: ScheduledTaskUpsertInput =
+        bot === null || botProjectId === null
           ? requested
           : {
               ...requested,
               botId: bot.id,
-              projectId: bot.projectId,
-              workspaceStrategy: bot.workspaceStrategy,
+              projectId: botProjectId,
+              workspaceStrategy: { type: "root" },
               modelSelection: bot.modelSelection,
               runtimeMode: bot.runtimeMode,
               interactionMode: bot.interactionMode,
@@ -1869,13 +1875,6 @@ export const layer = Layer.effect(
       "ScheduledTaskService.moveThreadTasks",
     )(function* (input) {
       if (input.threadIds.length === 0) return;
-      if (Option.isSome(bots)) {
-        yield* bots.value
-          .moveThreadBots(input)
-          .pipe(
-            Effect.mapError((cause) => taskError("Could not move the thread's bots.", { cause })),
-          );
-      }
       const moved = yield* sql<{ task_id: ScheduledTaskId }>`
         UPDATE scheduled_tasks SET project_id = ${input.projectId}
         WHERE project_id != ${input.projectId} AND thread_id IN ${sql.in(input.threadIds)}

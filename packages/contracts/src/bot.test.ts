@@ -8,8 +8,6 @@ const decodeUpsert = Schema.decodeUnknownSync(BotUpsertInput);
 const input = {
   name: "Ada",
   persona: "Watches builds.",
-  projectId: "project:one",
-  workspaceStrategy: { type: "root" },
   modelSelection: { instanceId: "codex", model: "gpt-5" },
   runtimeMode: "full-access",
   interactionMode: "default",
