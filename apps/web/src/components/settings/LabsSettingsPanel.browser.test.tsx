@@ -8,6 +8,7 @@ import type { ScopedSettingsPatch } from "./scopedSettings";
 
 const state = vi.hoisted(() => ({
   workflowsEnabled: true,
+  botsEnabled: false,
   mixed: false,
   updateSettings: vi.fn<(patch: ScopedSettingsPatch) => void>(),
 }));
@@ -17,6 +18,7 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   useScopedSettings: (() => ({
     ...DEFAULT_UNIFIED_SETTINGS,
     workflowsEnabled: state.workflowsEnabled,
+    botsEnabled: state.botsEnabled,
   })) as never,
   useScopedSettingsMixed: () => state.mixed,
   useUpdateScopedSettings: () => state.updateSettings,
@@ -26,7 +28,7 @@ vi.mock(import("./settingsLayout"), async (original) => ({
   SettingsRow: ({ control }) => <div>{control}</div>,
 }));
 
-import { WorkflowSkippedRunsRow } from "./LabsSettingsPanel";
+import { BotsRow, WorkflowSkippedRunsRow } from "./LabsSettingsPanel";
 
 describe("WorkflowSkippedRunsRow", () => {
   it("saves the number of skipped runs kept on blur and on Enter", async () => {
@@ -66,5 +68,16 @@ describe("WorkflowSkippedRunsRow", () => {
     state.workflowsEnabled = false;
     await using screen = await render(<WorkflowSkippedRunsRow />, { router: false });
     expect(screen.container.textContent).toBe("");
+  });
+});
+
+describe("BotsRow", () => {
+  it("turns bots on for the server", async () => {
+    state.botsEnabled = false;
+    state.updateSettings.mockReset();
+    await using _screen = await render(<BotsRow />, { router: false });
+
+    await userEvent.click(page.getByRole("switch", { name: "Bots" }));
+    expect(state.updateSettings).toHaveBeenCalledWith({ botsEnabled: true });
   });
 });

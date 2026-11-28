@@ -93,9 +93,10 @@ import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
+import { Field, ScheduleTimeFields } from "./ScheduleTimeFields";
 import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import {
-  WEBHOOK_SIGNATURE_DEFAULTS,
+  EMPTY_DRAFT,
   changeDraftProject,
   moveDraftToThread,
   scheduleDraftErrors,
@@ -103,11 +104,11 @@ import {
   toDateTimeLocalValue,
   webhookDeliveryLabel,
   defaultScheduledTaskProjectId,
+  isUserScheduledTask,
   matchesScheduledTaskScope,
   scheduleFromDraft,
   scheduleLabel,
   scheduledTaskDefaultModel,
-  weekdayShortLabel,
   taskToDraft,
   unbindDraftFromThread,
   type DraftState,
@@ -157,17 +158,6 @@ import {
 } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-const WEEKDAY_SHORT = [
-  msg({ context: "two-letter Sunday" })`Su`,
-  msg({ context: "two-letter Monday" })`Mo`,
-  msg({ context: "two-letter Tuesday" })`Tu`,
-  msg({ context: "two-letter Wednesday" })`We`,
-  msg({ context: "two-letter Thursday" })`Th`,
-  msg({ context: "two-letter Friday" })`Fr`,
-  msg({ context: "two-letter Saturday" })`Sa`,
-] as const;
-
 // Thread ids are trimmed, so the leading space keeps this from matching one.
 const NEW_THREAD_DESTINATION = " new-thread";
 
@@ -188,39 +178,6 @@ const SCOPE_SUMMARY_TEMPLATES: Record<string, (values: { environments: string })
     "No tasks on": ({ environments }: { environments: string }) =>
       msg`No tasks on ${{ environments }}`,
   };
-
-const EMPTY_DRAFT: DraftState = {
-  editingId: null,
-  title: "",
-  prompt: "",
-  enabled: true,
-  scheduleMode: "fixed",
-  intervalMinutes: "15",
-  timeOfDay: "09:00",
-  runAt: "",
-  savedRunAt: "",
-  weekdays: new Set([1, 2, 3, 4, 5]),
-  projectId: "",
-  threadId: "",
-  savedThreadId: "",
-  threadMode: "new_thread",
-  workspaceMode: "worktree",
-  baseRef: "",
-  startFromOrigin: true,
-  existingWorktreePath: "",
-  modelSelection: null,
-  runtimeMode: "full-access",
-  interactionMode: "default",
-  signatureEnabled: false,
-  ...WEBHOOK_SIGNATURE_DEFAULTS,
-  signatureSecret: "",
-  maxDeliveryAgeMinutes: "",
-  replayKey: "",
-  coalesceKey: "",
-  coalesceWindowSeconds: "",
-  filters: [],
-  savedFilters: [],
-};
 
 function WebhookFiltersField({
   filters,
@@ -322,30 +279,6 @@ function WebhookFiltersField({
   );
 }
 
-function Field({
-  label,
-  hint,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  htmlFor?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="flex items-baseline justify-between" htmlFor={htmlFor}>
-        <span>{label}</span>
-        {hint ? (
-          <span className="font-normal text-2xs text-muted-foreground/80">{hint}</span>
-        ) : null}
-      </Label>
-      {children}
-    </div>
-  );
-}
-
 /** formatRelativeTime handles only the past; upcoming runs need future labels. */
 function relativeLabel(value: string | null, nowMs: number, resolve: MessageResolver = m): string {
   if (!value) return resolve(msg("Not scheduled"));
@@ -429,6 +362,7 @@ export function ScheduledTasksSettings(target: {
   const linkedTask = linkedTasksQuery.data?.tasks.find(
     (task) =>
       task.id === target.taskId &&
+      isUserScheduledTask(task) &&
       linkedEnvironmentId !== undefined &&
       matchesScheduledTaskScope(scope, linkedEnvironmentId, task.projectId),
   );
@@ -569,8 +503,10 @@ function ScheduledTaskEnvironmentList({
       environment,
       connected: index >= 0,
       timeZone: data?.timeZone,
-      tasks: data?.tasks.filter((task) =>
-        matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
+      tasks: data?.tasks.filter(
+        (task) =>
+          isUserScheduledTask(task) &&
+          matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
       ),
       error: query?._tag === "Failure" ? formatEnvironmentQueryError(query.cause, messages) : null,
     };
@@ -715,8 +651,10 @@ function ScheduledTaskEnvironmentSection({
       : null,
     useMessages(),
   );
-  const tasks = tasksQuery.data?.tasks.filter((task) =>
-    matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
+  const tasks = tasksQuery.data?.tasks.filter(
+    (task) =>
+      isUserScheduledTask(task) &&
+      matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
   );
   const linkedTask = tasks?.find((task) => task.id === taskId);
   return (
@@ -1496,7 +1434,6 @@ function ScheduledTaskEditorForm({
   readonly onClose: () => void;
 }) {
   const messages = useMessages();
-  const locale = useLocale();
   const gt = useGT();
   const { scope, connectedEnvironments } = useSettingsScope();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
@@ -2251,104 +2188,8 @@ function ScheduledTaskEditorForm({
                   </div>
                 ) : null}
               </div>
-            ) : draft.scheduleMode === "once" ? (
-              <div className="flex items-center gap-2">
-                <Label htmlFor="scheduled-task-run-at">
-                  <T>Run on</T>
-                </Label>
-                <Input
-                  type="datetime-local"
-                  id="scheduled-task-run-at"
-                  nativeInput
-                  className="w-56"
-                  value={draft.runAt}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, runAt: event.target.value }))
-                  }
-                />
-              </div>
-            ) : draft.scheduleMode === "fixed" ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="scheduled-task-time">
-                    <T>Run at</T>
-                  </Label>
-                  <Input
-                    type="time"
-                    id="scheduled-task-time"
-                    aria-describedby={
-                      runAtZone === undefined ? undefined : "scheduled-task-time-zone"
-                    }
-                    nativeInput
-                    className="w-32"
-                    value={draft.timeOfDay}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, timeOfDay: event.target.value }))
-                    }
-                  />
-                  {runAtZone === undefined ? null : (
-                    <span id="scheduled-task-time-zone" className="text-xs text-muted-foreground">
-                      {runAtZone}
-                    </span>
-                  )}
-                  <span className="text-xs text-muted-foreground">
-                    <T context="between the run time and the weekday buttons, as in Run at 9:00 on Mon Wed">
-                      on
-                    </T>
-                  </span>
-                </div>
-                <ToggleGroup
-                  multiple
-                  variant="outline"
-                  size="sm"
-                  aria-label={gt`Days to run`}
-                  value={[...draft.weekdays].map(String)}
-                  onValueChange={(values) => {
-                    if (values.length === 0) return;
-                    setDraft((current) => ({
-                      ...current,
-                      weekdays: new Set(values.map(Number)),
-                    }));
-                  }}
-                >
-                  {WEEKDAY_ORDER.map((day) => (
-                    <Toggle
-                      key={day}
-                      value={String(day)}
-                      aria-label={weekdayShortLabel(day, locale)}
-                    >
-                      {messages(WEEKDAY_SHORT[day])}
-                    </Toggle>
-                  ))}
-                </ToggleGroup>
-              </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <Label htmlFor="scheduled-task-interval">
-                  <T>Run every</T>
-                </Label>
-                <Input
-                  type="number"
-                  id="scheduled-task-interval"
-                  nativeInput
-                  min={1}
-                  step="any"
-                  className="w-24"
-                  value={draft.intervalMinutes}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, intervalMinutes: event.target.value }))
-                  }
-                />
-                <span className="text-xs text-muted-foreground">
-                  {gt`${plural(
-                    { count: Number(draft.intervalMinutes) },
-                    {
-                      one: "minute",
-                      other: "minutes",
-                    },
-                  )}`}
-                </span>
-              </div>
+              <ScheduleTimeFields draft={draft} setDraft={setDraft} timeZoneLabel={runAtZone} />
             )}
           </div>
 

@@ -1773,6 +1773,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    botsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:live",
+      tag: WS_METHODS.botsSubscribe,
+    }),
     // A cold transcript scan is measured in seconds, so keep the result around
     // long enough that switching windows or re-rendering does not rescan. With
     // nothing to show yet, the server's last scan answers first, then a plain
@@ -2078,6 +2082,29 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.scheduledTasksRotateWebhookToken,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    upsertBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:upsert",
+      tag: WS_METHODS.botsUpsert,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    setBotEnabled: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-enabled",
+      tag: WS_METHODS.botsSetEnabled,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    deleteBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:delete",
+      tag: WS_METHODS.botsDelete,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    // Not on the config lane, like run-now: waking can launch the home thread, which takes a while.
+    wakeBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:wake",
+      tag: WS_METHODS.botsWake,
     }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",

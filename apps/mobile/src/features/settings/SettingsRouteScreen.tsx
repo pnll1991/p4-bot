@@ -37,6 +37,7 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
+import { useBotsEnabledEnvironments } from "../bots/useBotsAvailable";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -230,6 +231,10 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
+  const botsEnvironments = useBotsEnabledEnvironments();
+  const botsAvailable = selectedTargets.some((target) =>
+    botsEnvironments.has(target.environmentId),
+  );
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
     selectedProject?.members
@@ -274,6 +279,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
+        ...(botsAvailable ? [serverPage("SettingsBots", "person.2", gt`Bots`)] : []),
       ],
     },
     {

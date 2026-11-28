@@ -586,6 +586,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta workflow durable runs automation steps schedule webhook folder")],
   },
   {
+    id: "bots-beta",
+    title: msg("Bots"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("beta bot assistant persona memory notes wake schedule chat")],
+  },
+  {
     id: "workflow-skipped-runs",
     title: msg("Skipped runs kept"),
     to: "/settings/labs",
