@@ -551,8 +551,9 @@ export const layer = Layer.effect(
             prompt: input.prompt ?? KICKOFF_PROMPT,
             commandId,
             messageId: MessageId.make(`bot-wake-message:${commandId}`),
-            createdBy: "user",
-            creationSource: "web",
+            // The kickoff is T3 Code's words, not the owner typing.
+            createdBy: input.prompt === undefined ? "agent" : "user",
+            creationSource: input.prompt === undefined ? "server" : "web",
           },
           input.prompt === undefined,
         ),
