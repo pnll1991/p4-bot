@@ -6,7 +6,6 @@ import { BotIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
-import { useProjects } from "../../state/entities";
 import {
   useConnectedEnvironmentIds,
   useEnvironments,
@@ -231,7 +230,6 @@ function BotList({
   readonly environmentId: EnvironmentId;
   readonly bots: ReadonlyArray<Bot>;
 }) {
-  const projects = useProjects();
   return (
     <ul className="mx-auto w-full max-w-3xl divide-y px-4 py-4 sm:px-6">
       {bots.map((bot) => (
@@ -245,11 +243,6 @@ function BotList({
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{bot.name}</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {projects.find(
-                  (project) =>
-                    project.environmentId === environmentId && project.id === bot.projectId,
-                )?.title ?? ""}
-                {" · "}
                 <BotStatusLine bot={bot} environmentId={environmentId} />
               </span>
             </span>

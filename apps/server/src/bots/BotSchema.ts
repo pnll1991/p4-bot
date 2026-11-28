@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 1;
+const BOT_SCHEMA_VERSION = 2;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -16,9 +16,7 @@ export const ensureBotSchema = Effect.gen(function* () {
       name TEXT NOT NULL,
       persona TEXT NOT NULL,
       notes TEXT NOT NULL,
-      project_id TEXT NOT NULL,
       thread_id TEXT,
-      workspace_strategy_json TEXT NOT NULL,
       model_selection_json TEXT NOT NULL,
       runtime_mode TEXT NOT NULL,
       interaction_mode TEXT NOT NULL,
@@ -38,11 +36,51 @@ export const ensureBotSchema = Effect.gen(function* () {
   yield* sql`
     CREATE INDEX IF NOT EXISTS bots_thread ON bots (thread_id) WHERE thread_id IS NOT NULL
   `;
+  // v1 tied bots to a project; v2 decouples them onto T3 Code's Scratch home folder.
+  const columns = yield* sql<{ name: string }>`PRAGMA table_info(bots)`;
+  if (columns.some((column) => column.name === "project_id")) {
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`
+          CREATE TABLE bots_v2 (
+            bot_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            persona TEXT NOT NULL,
+            notes TEXT NOT NULL,
+            thread_id TEXT,
+            model_selection_json TEXT NOT NULL,
+            runtime_mode TEXT NOT NULL,
+            interaction_mode TEXT NOT NULL,
+            enabled INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_woke_at TEXT
+          )
+        `;
+        yield* sql`
+          INSERT INTO bots_v2 (
+            bot_id, name, persona, notes, thread_id, model_selection_json,
+            runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
+          )
+          SELECT
+            bot_id, name, persona, notes, thread_id, model_selection_json,
+            runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
+          FROM bots
+        `;
+        yield* sql`DROP TABLE bots`;
+        yield* sql`ALTER TABLE bots_v2 RENAME TO bots`;
+        yield* sql`
+          CREATE INDEX IF NOT EXISTS bots_thread ON bots (thread_id) WHERE thread_id IS NOT NULL
+        `;
+      }),
+    );
+  }
   const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
   if (versions.length === 0) {
     yield* sql`INSERT INTO bot_schema_version (version) VALUES (${BOT_SCHEMA_VERSION})`;
+  } else if (versions[0]!.version < BOT_SCHEMA_VERSION) {
+    yield* sql`UPDATE bot_schema_version SET version = ${BOT_SCHEMA_VERSION}`;
   }
-  // Future bot schema changes: branch on the stored version here, then update the row.
   // Links of deleted tasks are dead weight; reads ignore them and this sweeps them.
   yield* sql`
     DELETE FROM bot_triggers

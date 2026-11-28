@@ -1,4 +1,4 @@
-import type { Bot, EnvironmentId, ProjectId, ScheduledTask } from "@t3tools/contracts";
+import type { Bot, ScheduledTask } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -74,26 +74,4 @@ export function isBotThreadWorking(
     (thread.runtime?.status === "running" && thread.blockedOnThreadWait !== true) ||
     thread.runtime?.status === "waiting"
   );
-}
-
-/** The projects a bot can live in: open ones of the environment, pinned first. */
-export function botProjectChoices<
-  TProject extends {
-    readonly environmentId: EnvironmentId;
-    readonly id: ProjectId;
-    readonly pinnedAt?: string | null | undefined;
-    readonly archivedAt?: string | null | undefined;
-  },
->(
-  projects: ReadonlyArray<TProject>,
-  environmentId: EnvironmentId,
-  keepId?: ProjectId,
-): ReadonlyArray<TProject> {
-  return projects
-    .filter(
-      (project) =>
-        project.environmentId === environmentId &&
-        (project.archivedAt == null || project.id === keepId),
-    )
-    .toSorted((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
 }

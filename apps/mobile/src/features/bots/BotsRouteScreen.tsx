@@ -11,7 +11,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
@@ -78,7 +77,6 @@ function EnvironmentBots(props: { readonly environment: SettingsTarget; readonly
   const navigation = useNavigation<NavigationProp<BotRoutes>>();
   const { environmentId } = props.environment;
   const bots = useEnvironmentQuery(serverEnvironment.botsLive({ environmentId, input: {} }));
-  const projects = useProjects();
   const canOperate = useAtomValue(serverEnvironment.upsertBot.permissionAtom(environmentId));
   const open = (botId?: string) =>
     navigation.navigate("SettingsBotEdit", {
@@ -110,41 +108,34 @@ function EnvironmentBots(props: { readonly environment: SettingsTarget; readonly
           <T>No bots yet.</T>
         </Text>
       ) : (
-        bots.data.bots.map((bot, index) => {
-          const project = projects.find(
-            (entry) => entry.environmentId === environmentId && entry.id === bot.projectId,
-          );
-          return (
-            <Pressable
-              key={bot.id}
-              accessibilityRole="button"
-              accessibilityLabel={gt("Edit {name}", { name: bot.name })}
-              onPress={() => open(bot.id)}
-              className={
-                index === 0
-                  ? "min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
-                  : "min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
-              }
-            >
-              <View className="min-w-0 flex-1 gap-1">
-                <Text textRole="body" className="text-foreground" numberOfLines={1}>
-                  {bot.name}
-                </Text>
-                <Text className="text-sm text-foreground-muted" numberOfLines={1}>
-                  {project
-                    ? `${project.title} · ${botStatusLine(bot, props.now, m)}`
-                    : botStatusLine(bot, props.now, m)}
-                </Text>
-              </View>
-              <SymbolView
-                name="chevron.right"
-                size={14}
-                tintColorClassName="accent-chevron"
-                type="monochrome"
-              />
-            </Pressable>
-          );
-        })
+        bots.data.bots.map((bot, index) => (
+          <Pressable
+            key={bot.id}
+            accessibilityRole="button"
+            accessibilityLabel={gt("Edit {name}", { name: bot.name })}
+            onPress={() => open(bot.id)}
+            className={
+              index === 0
+                ? "min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
+                : "min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
+            }
+          >
+            <View className="min-w-0 flex-1 gap-1">
+              <Text textRole="body" className="text-foreground" numberOfLines={1}>
+                {bot.name}
+              </Text>
+              <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+                {botStatusLine(bot, props.now, m)}
+              </Text>
+            </View>
+            <SymbolView
+              name="chevron.right"
+              size={14}
+              tintColorClassName="accent-chevron"
+              type="monochrome"
+            />
+          </Pressable>
+        ))
       )}
       <Pressable
         accessibilityRole="button"

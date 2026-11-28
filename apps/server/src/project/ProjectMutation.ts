@@ -1,8 +1,5 @@
 import { type ProjectMutation } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-
-import * as BotService from "../bots/BotService.ts";
 
 import { type ProjectCloneTracker } from "./ProjectCloneTracker.ts";
 import { type ProjectService } from "./ProjectService.ts";
@@ -76,24 +73,8 @@ export const mutateProjectWithClone = Effect.fn("mutateProjectWithClone")(functi
 ) {
   if (mutation.type !== "project.delete")
     return yield* projectMutationOperation(projects, mutation);
-  const bots = yield* Effect.serviceOption(BotService.BotService);
   return yield* projectMutationOperation(projects, mutation).pipe(
     Effect.tap(() => clones.discard(mutation.projectId)),
-    // The project's bots have nowhere to run; a failed cleanup leaves them for their owner to delete.
-    Effect.tap(() =>
-      Option.match(bots, {
-        onNone: () => Effect.void,
-        onSome: (service) =>
-          service.deleteForProject(mutation.projectId).pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Could not delete a deleted project's bots.", {
-                projectId: mutation.projectId,
-                cause,
-              }),
-            ),
-          ),
-      }),
-    ),
     Effect.uninterruptible,
   );
 });

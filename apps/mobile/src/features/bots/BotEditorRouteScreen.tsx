@@ -28,7 +28,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
-import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
@@ -143,9 +143,6 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const botId = route.params.botId === undefined ? null : BotId.make(route.params.botId);
   const config = useEnvironmentServerConfig(environmentId);
-  const projects = useProjects()
-    .filter((project) => project.environmentId === environmentId && project.archivedAt == null)
-    .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
   const bots = useEnvironmentQuery(serverEnvironment.botsLive({ environmentId, input: {} }));
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
@@ -166,13 +163,9 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
 
   const bot = botId === null ? null : (bots.data?.bots.find((entry) => entry.id === botId) ?? null);
   const loading = botId !== null && bots.data === null && bots.error === null;
-  const defaultProject = projects[0] ?? null;
   const base: BotDraft | null =
     botId === null
-      ? createBotDraft(
-          defaultProject?.id ?? null,
-          scheduledTaskDefaultModel(config, defaultProject),
-        )
+      ? createBotDraft(scheduledTaskDefaultModel(config, null))
       : bot === null
         ? null
         : editBotDraft(bot);
@@ -222,7 +215,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
         gt("Incomplete bot"),
         problem === "tooLong"
           ? gt("A name, persona or notes field is too long.")
-          : gt("Add a name, project and model."),
+          : gt("Add a name and a model."),
       );
       return;
     }
@@ -289,7 +282,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
     );
   };
 
-  const modelOptions = buildModelOptions(config, null, undefined, draft?.projectId ?? null);
+  const modelOptions = buildModelOptions(config, null, undefined, null);
   const selectedModel = draft?.modelSelection ?? null;
   const modelLabel =
     modelOptions.find(
@@ -350,27 +343,8 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
                 onChange={(notes) => edit({ notes })}
               />
             </SettingsSection>
-            <SettingsSection
-              title={gt("Context", { $context: "section heading: project and model" })}
-            >
+            <SettingsSection title={gt("Model")}>
               <SelectRow
-                label={gt("Project")}
-                value={
-                  projects.find((project) => project.id === draft.projectId)?.title ??
-                  (projects.length ? gt("Choose project") : gt("No projects available"))
-                }
-                actions={projects.map((project) => ({
-                  id: project.id,
-                  title: project.title,
-                  state: project.id === draft.projectId ? ("on" as const) : undefined,
-                }))}
-                onSelect={(id) => {
-                  const project = projects.find((item) => item.id === id);
-                  if (project) edit({ projectId: project.id });
-                }}
-              />
-              <SelectRow
-                borderTop
                 label={gt("Model")}
                 value={modelLabel}
                 actions={modelOptions.map((option) => ({

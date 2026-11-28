@@ -237,9 +237,16 @@ export function BotsRow() {
       serverScoped
       {...searchableSetting("bots-beta")}
       settingKeys={["botsEnabled"]}
-      description={gt(
-        "Create named assistants with their own chat and memory, and wake them on a schedule. Open them from the command palette. While off, bots do not wake.",
-      )}
+      description={
+        <T>
+          Create named assistants with their own chat and memory, and wake them on a schedule.
+          Manage them in{" "}
+          <Link to="/bots" className="underline underline-offset-2">
+            Bots
+          </Link>{" "}
+          or from the sidebar. While off, bots do not wake.
+        </T>
+      }
       control={
         <ScopedSwitch
           settingKeys={["botsEnabled"]}

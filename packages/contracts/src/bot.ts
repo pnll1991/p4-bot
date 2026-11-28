@@ -5,12 +5,10 @@ import {
   CommandId,
   ForwardCompatibleArray,
   IsoDateTime,
-  ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { OrchestrationV2ThreadLaunchWorkspaceStrategy } from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 export const BOT_NAME_MAX_LENGTH = 64;
@@ -34,10 +32,8 @@ export const Bot = Schema.Struct({
   name: BotName,
   persona: BotPersona,
   notes: BotNotes,
-  projectId: ProjectId,
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
-  workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
@@ -66,8 +62,6 @@ export const BotUpsertInput = Schema.Struct({
   persona: BotPersona,
   /** Omitted keeps the stored notes. */
   notes: Schema.optional(BotNotes),
-  projectId: ProjectId,
-  workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,

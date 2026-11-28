@@ -3,21 +3,20 @@ import {
   BOT_NAME_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
   clampManagedRuntimeMode,
+  DEFAULT_RUNTIME_MODE,
   type Bot,
   type EnvironmentId,
   type ModelSelection,
-  type ProjectId,
   type RuntimeMode,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
 
-import { useProjects, useServerConfigs } from "../../state/entities";
+import { useServerConfigs } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Field } from "../settings/ScheduleTimeFields";
@@ -33,10 +32,8 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
-import { botProjectChoices } from "./bots.logic";
 import { BotModelFields, useBotModelSelection } from "./BotModelFields";
 
 export function BotCreateDialog({
@@ -53,21 +50,17 @@ export function BotCreateDialog({
   const pending = useRef(false);
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
-  const [projectId, setProjectId] = useState<ProjectId | "">("");
   const [picked, setPicked] = useState<ModelSelection | null>(null);
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(DEFAULT_RUNTIME_MODE);
-  const projects = botProjectChoices(useProjects(), environmentId);
-  const selectedProject =
-    projects.find((project) => project.id === projectId) ?? projects[0] ?? null;
-  const selection = useBotModelSelection(environmentId, selectedProject?.id ?? "", picked);
+  const selection = useBotModelSelection(environmentId, picked);
   const managedPolicy = useServerConfigs().get(environmentId)?.managedPolicy;
   const canCreate = useAtomValue(serverEnvironment.upsertBot.permissionAtom(environmentId));
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot create" });
 
   const submit = async () => {
     if (pending.current || !canCreate) return;
-    if (!name.trim() || selectedProject === null || selection === null) {
-      reportBotFailure(gt("Bot is incomplete"), gt("Add a name, a project, and a model."));
+    if (!name.trim() || selection === null) {
+      reportBotFailure(gt("Bot is incomplete"), gt("Add a name and a model."));
       return;
     }
     pending.current = true;
@@ -77,8 +70,6 @@ export function BotCreateDialog({
       input: {
         name: name.trim(),
         persona: persona.trim(),
-        projectId: selectedProject.id,
-        workspaceStrategy: { type: "root" },
         modelSelection: selection,
         runtimeMode: clampManagedRuntimeMode(managedPolicy, runtimeMode) ?? runtimeMode,
         interactionMode: "default",
@@ -140,30 +131,8 @@ export function BotCreateDialog({
                 onChange={(event) => setPersona(event.target.value)}
               />
             </Field>
-            <Field label={gt("Project")} htmlFor="bot-project">
-              <Select
-                value={selectedProject?.id ?? ""}
-                onValueChange={(value) => {
-                  if (value !== null) setProjectId(value as ProjectId);
-                }}
-              >
-                <SelectTrigger size="sm" id="bot-project">
-                  <SelectValue placeholder={gt("Select a project")}>
-                    {selectedProject?.title}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id} label={project.title}>
-                      <span className="block truncate">{project.title}</span>
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </Field>
             <BotModelFields
               environmentId={environmentId}
-              projectId={selectedProject?.id ?? ""}
               selection={selection}
               runtimeMode={runtimeMode}
               disabled={saving}

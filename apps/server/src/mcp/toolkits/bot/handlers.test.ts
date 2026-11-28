@@ -1,12 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import {
-  type Bot,
-  BotId,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type Bot, BotId, EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -27,9 +20,7 @@ const bot: Bot = {
   name: "Ada",
   persona: "Watches builds.",
   notes: "seen #1",
-  projectId: ProjectId.make("project:mcp-test"),
   threadId: homeThread,
-  workspaceStrategy: { type: "root" },
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
   runtimeMode: "full-access",
   interactionMode: "default",
@@ -103,7 +94,7 @@ it.effect("a bot's home thread reads and rewrites its own notes", () =>
     });
     expect(results[2]).toMatchObject({ code: "invalid_request" });
     expect(results[3]).toEqual({
-      bots: [{ id: bot.id, name: "Ada", projectId: bot.projectId, enabled: true }],
+      bots: [{ id: bot.id, name: "Ada", enabled: true }],
     });
   }),
 );
