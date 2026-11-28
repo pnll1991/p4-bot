@@ -6,27 +6,24 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { Bot, EnvironmentId } from "@t3tools/contracts";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import { PlusIcon, Settings2Icon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { waitForThreadShell } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
-import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams, isThreadRoutePathname } from "../../threadRoutes";
-import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup, useSidebar } from "../ui/sidebar";
 import { reportBotFailure } from "./botActions";
 import { BotCreateDialog } from "./BotCreateDialog";
-import { sortBots } from "./bots.logic";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
-import { useBotEnvironmentIds } from "./useBotEnvironmentIds";
+import { useBotEnvironmentIds, useSidebarBots } from "./useBotEnvironmentIds";
 
 /** Sidebar Bots section shown whenever at least one connected server has Bots enabled in Labs. */
 export const SidebarBotsSection = memo(function SidebarBotsSection() {
@@ -35,6 +32,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
   const { isMobile, setOpenMobile } = useSidebar();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const botEnvironmentIds = useBotEnvironmentIds();
+  const { entries, loaded } = useSidebarBots();
   const [expanded, setExpanded] = useState(true);
   const [creating, setCreating] = useState(false);
 
@@ -45,21 +43,16 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
   const canCreate = useAtomValue(
     serverEnvironment.upsertBot.permissionAtom(createEnvironmentId ?? ("" as EnvironmentId)),
   );
-  const primaryBots = useEnvironmentQuery(
-    createEnvironmentId === null
-      ? null
-      : serverEnvironment.botsLive({ environmentId: createEnvironmentId, input: {} }),
-    useMessages(),
-  );
 
   if (botEnvironmentIds.length === 0 || createEnvironmentId === null) {
     return null;
   }
 
-  const singleEmpty =
-    botEnvironmentIds.length === 1 &&
-    primaryBots.data !== null &&
-    primaryBots.data.bots.length === 0;
+  const totalBots = entries.length;
+  const showEmptyCta = expanded && loaded && totalBots === 0 && canCreate;
+  const showHeaderCreate = canCreate && !showEmptyCta;
+  const showCollapsedCount = !expanded && totalBots > 0;
+  const hasVisibleRows = expanded && (totalBots > 0 || showEmptyCta);
 
   const closeMobileSidebar = () => {
     if (isMobile) setOpenMobile(false);
@@ -67,42 +60,76 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
 
   return (
     <SidebarGroup>
-      <div className="border-b border-sidebar-border/50 pb-2">
-        <div className="flex items-center">
-          <div className="min-w-0 flex-1 pl-0.5">
-            <CollapsibleSectionHeader
-              expanded={expanded}
-              onClick={() => setExpanded((current) => !current)}
-            >
-              <T>Bots</T>
-            </CollapsibleSectionHeader>
-          </div>
-          {!singleEmpty ? (
-            <div className="flex shrink-0 items-center">
-              <SidebarHeaderIconButton
-                label={gt("New bot")}
-                disabled={!canCreate}
-                onClick={() => setCreating(true)}
+      <div className="group/bots-header relative mx-0.5">
+        <CollapsibleSectionHeader
+          expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          accessory={
+            showCollapsedCount ? (
+              <span
+                className={cn(
+                  "font-normal tabular-nums",
+                  showHeaderCreate &&
+                    "group-hover/bots-header:invisible group-has-focus-visible/bots-header:invisible pointer-coarse:invisible",
+                )}
               >
-                <PlusIcon />
-              </SidebarHeaderIconButton>
-            </div>
-          ) : null}
-        </div>
-        {expanded ? (
-          <ul className="mt-0.5 flex flex-col gap-0.5" aria-label={gt("Bots")}>
-            {botEnvironmentIds.map((environmentId) => (
-              <SidebarEnvironmentBotRows
-                key={environmentId}
-                environmentId={environmentId}
-                showEmptyCta={singleEmpty && canCreate}
-                onCreateClick={() => setCreating(true)}
-                onNavigate={closeMobileSidebar}
-              />
-            ))}
-          </ul>
+                {totalBots}
+              </span>
+            ) : undefined
+          }
+        >
+          <T>Bots</T>
+        </CollapsibleSectionHeader>
+        {showHeaderCreate ? (
+          <span className="pointer-events-none absolute inset-y-0 right-6 flex items-center opacity-0 transition-opacity group-has-focus-visible/bots-header:pointer-events-auto group-has-focus-visible/bots-header:opacity-100 group-hover/bots-header:pointer-events-auto group-hover/bots-header:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+            <span className="flex rounded-(--control-radius) bg-sidebar">
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    aria-label={gt("New bot")}
+                    onClick={() => setCreating(true)}
+                  />
+                }
+                label={gt("New bot")}
+              >
+                <PlusIcon aria-hidden />
+              </SharedTooltipTrigger>
+            </span>
+          </span>
         ) : null}
       </div>
+      {hasVisibleRows ? (
+        <ul className="mt-0.5 flex flex-col gap-0.5" aria-label={gt("Bots")}>
+          {showEmptyCta ? (
+            <li>
+              <button
+                type="button"
+                onClick={() => setCreating(true)}
+                className="group/new-bot flex h-8 w-full cursor-pointer items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <PlusIcon
+                  aria-hidden
+                  className="size-4 shrink-0 text-(--sidebar-icon-color) transition-colors group-hover/new-bot:text-sidebar-foreground"
+                />
+                <span className="truncate">
+                  <T>New bot</T>
+                </span>
+              </button>
+            </li>
+          ) : (
+            entries.map(({ environmentId, bot }) => (
+              <SidebarBotRow
+                key={`${environmentId}:${bot.id}`}
+                environmentId={environmentId}
+                bot={bot}
+                onNavigate={closeMobileSidebar}
+              />
+            ))
+          )}
+        </ul>
+      ) : null}
       {creating ? (
         <BotCreateDialog
           environmentId={createEnvironmentId}
@@ -117,55 +144,6 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
     </SidebarGroup>
   );
 });
-
-function SidebarEnvironmentBotRows({
-  environmentId,
-  showEmptyCta,
-  onCreateClick,
-  onNavigate,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly showEmptyCta: boolean;
-  readonly onCreateClick: () => void;
-  readonly onNavigate: () => void;
-}) {
-  const bots = useEnvironmentQuery(
-    serverEnvironment.botsLive({ environmentId, input: {} }),
-    useMessages(),
-  );
-  const sorted = bots.data ? sortBots(bots.data.bots) : [];
-
-  if (sorted.length === 0) {
-    if (!showEmptyCta || bots.data === null) return null;
-    return (
-      <li>
-        <button
-          type="button"
-          onClick={onCreateClick}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-md px-(--sidebar-row-content-inset) py-1.5 text-left text-xs text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <PlusIcon className="size-3.5 shrink-0" />
-          <span className="truncate">
-            <T>New bot</T>
-          </span>
-        </button>
-      </li>
-    );
-  }
-
-  return (
-    <>
-      {sorted.map((bot) => (
-        <SidebarBotRow
-          key={bot.id}
-          environmentId={environmentId}
-          bot={bot}
-          onNavigate={onNavigate}
-        />
-      ))}
-    </>
-  );
-}
 
 function SidebarBotRow({
   environmentId,
@@ -222,7 +200,7 @@ function SidebarBotRow({
   return (
     <li
       className={cn(
-        "group/bot relative flex items-center rounded-md transition-colors",
+        "group/bot relative flex items-center rounded-(--control-radius) transition-colors",
         isChatActive
           ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
           : isSettingsActive
@@ -233,10 +211,11 @@ function SidebarBotRow({
       <button
         type="button"
         disabled={opening}
+        aria-busy={opening || undefined}
         onClick={() => void openChat()}
         className={cn(
-          "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 group-focus-within/bot:pr-8 group-any-hover/bot:pr-8",
-          isSettingsActive && "pr-8",
+          "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 group-has-focus-visible/bot:pr-9 group-any-hover/bot:pr-9 pointer-coarse:pr-9",
+          isSettingsActive && "pr-9",
         )}
       >
         <BotAvatar
@@ -249,32 +228,41 @@ function SidebarBotRow({
         <span className="min-w-0 flex-1 space-y-0.5">
           <span
             className={cn(
-              "block truncate text-xs leading-tight font-medium",
+              "block truncate text-sm leading-snug transition-colors",
+              bot.enabled || isChatActive || isSettingsActive ? "font-medium" : "font-normal",
               isChatActive || isSettingsActive
-                ? "text-sidebar-foreground"
+                ? bot.enabled
+                  ? "text-sidebar-foreground"
+                  : "text-sidebar-foreground/80"
                 : bot.enabled
-                  ? "text-sidebar-foreground/85"
-                  : "text-sidebar-muted-foreground",
+                  ? "text-sidebar-foreground/85 group-hover/bot:text-sidebar-foreground group-has-focus-visible/bot:text-sidebar-foreground"
+                  : "text-sidebar-muted-foreground group-hover/bot:text-sidebar-foreground/85 group-has-focus-visible/bot:text-sidebar-foreground/85",
             )}
           >
             {bot.name}
           </span>
-          <span className="block truncate text-2xs leading-tight text-sidebar-muted-foreground">
+          <span
+            className={cn(
+              "block truncate text-xs leading-4",
+              bot.enabled ? "text-secondary-label" : "text-sidebar-muted-foreground/75",
+            )}
+          >
             <BotStatusLine bot={bot} environmentId={environmentId} />
           </span>
         </span>
       </button>
       <div
         className={cn(
-          "pointer-events-none absolute right-1.5 flex items-center opacity-0 transition-opacity group-focus-within/bot:pointer-events-auto group-focus-within/bot:opacity-100 group-any-hover/bot:pointer-events-auto group-any-hover/bot:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-60",
+          "pointer-events-none absolute right-1.5 flex items-center opacity-0 transition-opacity group-has-focus-visible/bot:pointer-events-auto group-has-focus-visible/bot:opacity-100 group-any-hover/bot:pointer-events-auto group-any-hover/bot:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
           isSettingsActive && "pointer-events-auto opacity-100",
         )}
       >
         <SharedTooltipTrigger
           render={
             <Button
-              size="icon-micro"
-              variant={isSettingsActive ? "secondary" : "ghost-muted"}
+              size="icon-xs"
+              variant="ghost-muted"
+              data-pressed={isSettingsActive ? "" : undefined}
               aria-label={gt("Configure {name}", { name: bot.name })}
               onClick={() => {
                 onNavigate();
@@ -282,9 +270,9 @@ function SidebarBotRow({
               }}
             />
           }
-          label={gt("Bot settings")}
+          label={gt("Configure {name}", { name: bot.name })}
         >
-          <Settings2Icon />
+          <Settings2Icon aria-hidden />
         </SharedTooltipTrigger>
       </div>
     </li>
