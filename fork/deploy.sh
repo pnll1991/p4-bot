@@ -36,7 +36,11 @@ else
 fi
 
 echo "Building $(git -C "$app" log -1 --format='%h %s')..."
-(cd "$app" && vp i && vp run --filter t3 build)
+if command -v pnpm >/dev/null 2>&1 || [ -x "$HOME/.local/share/vite-plus/bin/vp" ]; then
+  (cd "$app" && vp i && vp run --filter t3 build)
+else
+  (cd "$app" && npx --yes pnpm@12.14.0 install --frozen-lockfile && PATH="$app/node_modules/.bin:$PATH" vp run --filter t3 build)
+fi
 mkdir -p "$data" "$(dirname "$unit")"
 
 # Agents (claude, codex, ...) are found through PATH, so the service keeps this shell's PATH.
