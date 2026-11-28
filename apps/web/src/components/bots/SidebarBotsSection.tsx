@@ -8,8 +8,9 @@ import type { Bot, EnvironmentId } from "@t3tools/contracts";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { PlusIcon, Settings2Icon } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 
+import { textDirection } from "~/textDirection";
 import { cn } from "../../lib/utils";
 import { waitForThreadShell } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
@@ -35,6 +36,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
   const { entries, loaded } = useSidebarBots();
   const [expanded, setExpanded] = useState(true);
   const [creating, setCreating] = useState(false);
+  const listId = useId();
 
   const createEnvironmentId =
     primaryEnvironmentId !== null && botEnvironmentIds.includes(primaryEnvironmentId)
@@ -44,13 +46,17 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
     serverEnvironment.upsertBot.permissionAtom(createEnvironmentId ?? ("" as EnvironmentId)),
   );
 
-  if (botEnvironmentIds.length === 0 || createEnvironmentId === null) {
+  const totalBots = entries.length;
+  if (
+    botEnvironmentIds.length === 0 ||
+    createEnvironmentId === null ||
+    (!canCreate && totalBots === 0)
+  ) {
     return null;
   }
 
-  const totalBots = entries.length;
   const showEmptyCta = expanded && loaded && totalBots === 0 && canCreate;
-  const showHeaderCreate = canCreate && !showEmptyCta;
+  const showHeaderCreate = canCreate && loaded && !showEmptyCta;
   const showCollapsedCount = !expanded && totalBots > 0;
   const hasVisibleRows = expanded && (totalBots > 0 || showEmptyCta);
 
@@ -63,6 +69,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
       <div className="group/bots-header relative mx-0.5">
         <CollapsibleSectionHeader
           expanded={expanded}
+          aria-controls={hasVisibleRows ? listId : undefined}
           onClick={() => setExpanded((current) => !current)}
           accessory={
             showCollapsedCount ? (
@@ -70,7 +77,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
                 className={cn(
                   "font-normal tabular-nums",
                   showHeaderCreate &&
-                    "group-hover/bots-header:invisible group-has-focus-visible/bots-header:invisible pointer-coarse:invisible",
+                    "group-any-hover/bots-header:invisible group-has-focus-visible/bots-header:invisible pointer-coarse:invisible",
                 )}
               >
                 {totalBots}
@@ -81,8 +88,14 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
           <T>Bots</T>
         </CollapsibleSectionHeader>
         {showHeaderCreate ? (
-          <span className="pointer-events-none absolute inset-y-0 right-6 flex items-center opacity-0 transition-opacity group-has-focus-visible/bots-header:pointer-events-auto group-has-focus-visible/bots-header:opacity-100 group-hover/bots-header:pointer-events-auto group-hover/bots-header:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
-            <span className="flex rounded-(--control-radius) bg-sidebar">
+          <span
+            className={cn(
+              "absolute inset-y-0 end-5 flex items-center",
+              showCollapsedCount &&
+                "pointer-events-none opacity-0 transition-opacity group-has-focus-visible/bots-header:pointer-events-auto group-has-focus-visible/bots-header:opacity-100 group-any-hover/bots-header:pointer-events-auto group-any-hover/bots-header:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+            )}
+          >
+            <span className="flex rounded-(--control-radius) bg-sidebar px-1">
               <SharedTooltipTrigger
                 render={
                   <Button
@@ -101,17 +114,17 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
         ) : null}
       </div>
       {hasVisibleRows ? (
-        <ul className="mt-0.5 flex flex-col gap-0.5" aria-label={gt("Bots")}>
+        <ul id={listId} className="mt-0.5 flex flex-col gap-0.5" aria-label={gt("Bots")}>
           {showEmptyCta ? (
             <li>
               <button
                 type="button"
                 onClick={() => setCreating(true)}
-                className="group/new-bot flex h-8 w-full cursor-pointer items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="group/new-bot flex h-8 w-full cursor-pointer items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <PlusIcon
                   aria-hidden
-                  className="size-4 shrink-0 text-(--sidebar-icon-color) transition-colors group-hover/new-bot:text-sidebar-foreground"
+                  className="size-4 shrink-0 text-(--sidebar-icon-color) transition-colors group-hover/new-bot:text-sidebar-foreground group-focus-visible/new-bot:text-sidebar-foreground"
                 />
                 <span className="truncate">
                   <T>New bot</T>
@@ -136,6 +149,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
           onClose={() => setCreating(false)}
           onCreated={(bot) => {
             setCreating(false);
+            setExpanded(true);
             closeMobileSidebar();
             void navigate({ to: "/bots", search: { env: createEnvironmentId, bot: bot.id } });
           }}
@@ -166,7 +180,10 @@ function SidebarBotRow({
   const isSettingsActive = useLocation({
     select: (location) => {
       if (location.pathname !== "/bots") return false;
-      return new URLSearchParams(location.searchStr).get("bot") === bot.id;
+      const params = new URLSearchParams(location.searchStr);
+      if (params.get("bot") !== bot.id) return false;
+      const env = params.get("env");
+      return env === null || env === environmentId;
     },
   });
 
@@ -213,10 +230,7 @@ function SidebarBotRow({
         disabled={opening}
         aria-busy={opening || undefined}
         onClick={() => void openChat()}
-        className={cn(
-          "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 group-has-focus-visible/bot:pr-9 group-any-hover/bot:pr-9 pointer-coarse:pr-9",
-          isSettingsActive && "pr-9",
-        )}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) py-1.5 ps-(--sidebar-row-content-inset) pe-10 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-64 sm:pe-9"
       >
         <BotAvatar
           name={bot.name}
@@ -225,10 +239,11 @@ function SidebarBotRow({
           paused={!bot.enabled}
           className="size-7 rounded-md"
         />
-        <span className="min-w-0 flex-1 space-y-0.5">
+        <span className="flex min-w-0 flex-1 flex-col">
           <span
+            dir={textDirection(bot.name)}
             className={cn(
-              "block truncate text-sm leading-snug transition-colors",
+              "block truncate text-sm leading-5 transition-colors",
               bot.enabled || isChatActive || isSettingsActive ? "font-medium" : "font-normal",
               isChatActive || isSettingsActive
                 ? bot.enabled
@@ -236,24 +251,19 @@ function SidebarBotRow({
                   : "text-sidebar-foreground/80"
                 : bot.enabled
                   ? "text-sidebar-foreground/85 group-hover/bot:text-sidebar-foreground group-has-focus-visible/bot:text-sidebar-foreground"
-                  : "text-sidebar-muted-foreground group-hover/bot:text-sidebar-foreground/85 group-has-focus-visible/bot:text-sidebar-foreground/85",
+                  : "text-sidebar-foreground/65 group-hover/bot:text-sidebar-foreground/85 group-has-focus-visible/bot:text-sidebar-foreground/85",
             )}
           >
             {bot.name}
           </span>
-          <span
-            className={cn(
-              "block truncate text-xs leading-4",
-              bot.enabled ? "text-secondary-label" : "text-sidebar-muted-foreground/75",
-            )}
-          >
+          <span className="block truncate text-xs leading-4 text-secondary-label">
             <BotStatusLine bot={bot} environmentId={environmentId} />
           </span>
         </span>
       </button>
       <div
         className={cn(
-          "pointer-events-none absolute right-1.5 flex items-center opacity-0 transition-opacity group-has-focus-visible/bot:pointer-events-auto group-has-focus-visible/bot:opacity-100 group-any-hover/bot:pointer-events-auto group-any-hover/bot:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+          "pointer-events-none absolute end-1 flex items-center opacity-0 transition-opacity group-has-focus-visible/bot:pointer-events-auto group-has-focus-visible/bot:opacity-100 group-any-hover/bot:pointer-events-auto group-any-hover/bot:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
           isSettingsActive && "pointer-events-auto opacity-100",
         )}
       >

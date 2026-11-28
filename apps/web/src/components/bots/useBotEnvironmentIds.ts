@@ -8,7 +8,6 @@ import { useConnectedEnvironmentIds } from "../../state/environments";
 import { environmentPresentations, environmentSummaries } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { sortBots } from "./bots.logic";
 
 /** The connected environments whose server supports bots and has them turned on in Labs. */
 export function useBotEnvironmentIds(): ReadonlyArray<EnvironmentId> {
@@ -75,10 +74,15 @@ const sidebarBotsAtom = Atom.make(
         loaded = false;
         continue;
       }
-      for (const bot of sortBots(data.bots)) {
+      for (const bot of data.bots) {
         entries.push({ environmentId, bot });
       }
     }
+    entries.sort(
+      (left, right) =>
+        Number(right.bot.enabled) - Number(left.bot.enabled) ||
+        left.bot.name.localeCompare(right.bot.name),
+    );
     return { entries, loaded };
   },
 ).pipe(Atom.withLabel("bots:sidebar-entries"));
