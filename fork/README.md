@@ -4,6 +4,25 @@ T3 Code plus **Bots** (named assistants with their own chat, notes and schedule 
 [docs/user/bots.md](../docs/user/bots.md)). Upstream is `upstream` = pingdotgg/t3code; this folder
 only exists here, so upstream never conflicts with it.
 
+## Running it
+
+```sh
+fork/deploy.sh
+```
+
+Installs the fork as its own app beside the official T3 Code, which keeps working and updating as
+usual: a separate checkout at `~/.local/share/t3-bots/app`, data in `~/.t3-bots` (never `~/.t3`),
+served as the `t3-bots` user service on http://localhost:3790. It prints a one-time sign-in link.
+Projects and threads there are separate from the official app's. A foreground `serve` never
+self-updates, so an official release cannot replace it. `fork/deploy.sh <revision>` rolls back.
+
+It also enables the `t3-bots-update` timer: every Monday `fork/auto-update.sh` syncs, redeploys
+only if every check passes, pushes the branch, and sends a desktop notification either way (log in
+`~/.t3-bots/update.log`). `systemctl --user disable --now t3-bots-update.timer` turns it off.
+
+Official mobile and desktop apps can connect to this server, but only this server's web page shows
+bots.
+
 ## Updating to the latest T3 Code
 
 ```sh
