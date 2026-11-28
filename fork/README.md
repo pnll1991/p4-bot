@@ -11,7 +11,8 @@ fork/sync-upstream.sh
 ```
 
 It rebases the fork's commits onto `upstream/main`, rebuilds the files that always conflict (the
-web route tree and the translation catalogs, whose bot translations live in `fork/i18n/`), installs
+web route tree, the translation catalogs, whose bot translations live in `fork/i18n/`, and the
+measured `agentContextBudget.json`), installs
 dependencies and runs `vp run check:changed`. The branch before the sync is kept as
 `<branch>-before-sync`; `git reset --hard <branch>-before-sync` undoes it. Git remembers how you
 resolved a conflict (`rerere`), so the same conflict resolves itself next time.
