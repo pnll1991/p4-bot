@@ -15,6 +15,23 @@ export const BOT_NAME_MAX_LENGTH = 64;
 export const BOT_PERSONA_MAX_LENGTH = 4000;
 export const BOT_NOTES_MAX_LENGTH = 8000;
 
+export const BOT_AVATAR_IDS = [
+  "mouse",
+  "raccoon",
+  "grok",
+  "cat",
+  "owl",
+  "fox",
+  "octo",
+  "ghost",
+  "bear",
+  "frog",
+  "duck",
+  "alien",
+] as const;
+export const BotAvatarId = Schema.Literals(BOT_AVATAR_IDS);
+export type BotAvatarId = typeof BotAvatarId.Type;
+
 const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH));
 const BotPersona = Schema.String.check(Schema.isMaxLength(BOT_PERSONA_MAX_LENGTH)).annotate({
   description: "Who the bot is and what it does.",
@@ -32,6 +49,7 @@ export const Bot = Schema.Struct({
   name: BotName,
   persona: BotPersona,
   notes: BotNotes,
+  avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,
@@ -62,6 +80,8 @@ export const BotUpsertInput = Schema.Struct({
   persona: BotPersona,
   /** Omitted keeps the stored notes. */
   notes: Schema.optional(BotNotes),
+  /** Omitted keeps the stored avatar. */
+  avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,

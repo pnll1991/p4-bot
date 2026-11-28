@@ -1,28 +1,31 @@
-import type { Bot, EnvironmentId } from "@t3tools/contracts";
+import type { Bot, BotAvatarId, EnvironmentId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useMessages } from "gt-react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useThreadShell } from "../../state/entities";
 import { cn } from "../../lib/utils";
-import { botInitial, botStatus, botStatusLabel, isBotThreadWorking } from "./bots.logic";
+import { BotAvatarGlyph, resolveBotAvatar } from "./BotAvatarArt";
+import { botStatus, botStatusLabel, isBotThreadWorking } from "./bots.logic";
 
 export function BotAvatar({
   name,
+  avatar,
+  seed,
   className,
 }: {
   readonly name: string;
+  readonly avatar?: BotAvatarId | null | undefined;
+  readonly seed?: string | undefined;
   readonly className?: string;
 }) {
+  const resolved = resolveBotAvatar(avatar, seed ?? name);
   return (
     <span
       aria-hidden
-      className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium text-secondary-foreground",
-        className,
-      )}
+      className={cn("inline-flex size-9 shrink-0 overflow-hidden rounded-lg", className)}
     >
-      {botInitial(name)}
+      <BotAvatarGlyph avatar={resolved} />
     </span>
   );
 }

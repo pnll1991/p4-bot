@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 2;
+const BOT_SCHEMA_VERSION = 3;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -16,6 +16,7 @@ export const ensureBotSchema = Effect.gen(function* () {
       name TEXT NOT NULL,
       persona TEXT NOT NULL,
       notes TEXT NOT NULL,
+      avatar TEXT,
       thread_id TEXT,
       model_selection_json TEXT NOT NULL,
       runtime_mode TEXT NOT NULL,
@@ -47,6 +48,7 @@ export const ensureBotSchema = Effect.gen(function* () {
             name TEXT NOT NULL,
             persona TEXT NOT NULL,
             notes TEXT NOT NULL,
+            avatar TEXT,
             thread_id TEXT,
             model_selection_json TEXT NOT NULL,
             runtime_mode TEXT NOT NULL,
@@ -59,11 +61,11 @@ export const ensureBotSchema = Effect.gen(function* () {
         `;
         yield* sql`
           INSERT INTO bots_v2 (
-            bot_id, name, persona, notes, thread_id, model_selection_json,
+            bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
             runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
           )
           SELECT
-            bot_id, name, persona, notes, thread_id, model_selection_json,
+            bot_id, name, persona, notes, NULL, thread_id, model_selection_json,
             runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
           FROM bots
         `;
@@ -74,6 +76,8 @@ export const ensureBotSchema = Effect.gen(function* () {
         `;
       }),
     );
+  } else if (!columns.some((column) => column.name === "avatar")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN avatar TEXT`;
   }
   const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
   if (versions.length === 0) {

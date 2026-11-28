@@ -239,7 +239,7 @@ function BotList({
             search={{ env: environmentId, bot: bot.id }}
             className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <BotAvatar name={bot.name} />
+            <BotAvatar name={bot.name} avatar={bot.avatar} seed={bot.id} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{bot.name}</span>
               <span className="block truncate text-xs text-muted-foreground">

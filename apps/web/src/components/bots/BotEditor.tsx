@@ -11,6 +11,7 @@ import {
   BOT_PERSONA_MAX_LENGTH,
   clampManagedRuntimeMode,
   type Bot,
+  type BotAvatarId,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -47,6 +48,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
+import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
 import { botTriggers } from "./bots.logic";
 import { BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
@@ -56,6 +58,7 @@ interface BotDraft {
   readonly name?: string;
   readonly persona?: string;
   readonly notes?: string;
+  readonly avatar?: BotAvatarId;
   readonly modelSelection?: ModelSelection;
   readonly runtimeMode?: RuntimeMode;
 }
@@ -87,12 +90,14 @@ export function BotEditor({
   const name = draft.name ?? bot.name;
   const persona = draft.persona ?? bot.persona;
   const notes = draft.notes ?? bot.notes;
+  const avatar = draft.avatar ?? resolveBotAvatar(bot.avatar, bot.id);
   const runtimeMode = draft.runtimeMode ?? bot.runtimeMode;
   const selection = useBotModelSelection(environmentId, draft.modelSelection ?? bot.modelSelection);
   const dirty =
     (draft.name !== undefined && draft.name !== bot.name) ||
     (draft.persona !== undefined && draft.persona !== bot.persona) ||
     (draft.notes !== undefined && draft.notes !== bot.notes) ||
+    (draft.avatar !== undefined && draft.avatar !== resolveBotAvatar(bot.avatar, bot.id)) ||
     (draft.runtimeMode !== undefined && draft.runtimeMode !== bot.runtimeMode) ||
     (draft.modelSelection !== undefined &&
       JSON.stringify(draft.modelSelection) !== JSON.stringify(bot.modelSelection));
@@ -116,6 +121,7 @@ export function BotEditor({
         persona: persona.trim(),
         // Only notes the owner edited are sent; otherwise the bot's own latest notes stay.
         ...(draft.notes === undefined ? {} : { notes: draft.notes }),
+        ...(draft.avatar === undefined ? {} : { avatar: draft.avatar }),
         modelSelection: selection,
         runtimeMode: clampManagedRuntimeMode(managedPolicy, runtimeMode) ?? runtimeMode,
         interactionMode: bot.interactionMode,
@@ -176,7 +182,7 @@ export function BotEditor({
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center gap-3">
-        <BotAvatar name={bot.name} className="size-11 text-base" />
+        <BotAvatar name={name} avatar={avatar} seed={bot.id} className="size-11" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-medium">{bot.name}</h2>
           <p className="truncate text-sm text-muted-foreground">
@@ -214,6 +220,13 @@ export function BotEditor({
       </div>
 
       <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-5">
+        <Field label={gt("Avatar")}>
+          <BotAvatarPicker
+            value={avatar}
+            disabled={busy || !canEdit}
+            onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
+          />
+        </Field>
         <Field label={gt("Name")} htmlFor="bot-name">
           <Input
             id="bot-name"

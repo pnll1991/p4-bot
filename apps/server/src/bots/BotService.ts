@@ -60,6 +60,7 @@ interface BotRow {
   readonly name: string;
   readonly persona: string;
   readonly notes: string;
+  readonly avatar: string | null;
   readonly thread_id: string | null;
   readonly model_selection_json: string;
   readonly runtime_mode: string;
@@ -156,6 +157,7 @@ const decodeRow = Effect.fnUntraced(
       name: row.name,
       persona: row.persona,
       notes: row.notes,
+      avatar: row.avatar,
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -284,10 +286,11 @@ export const layer = Layer.effect(
         if (denial !== undefined) return yield* botError(denial, { botId: id });
         yield* sql`
           INSERT INTO bots (
-            bot_id, name, persona, notes, thread_id, model_selection_json,
+            bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
             runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
           ) VALUES (
             ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
+            ${input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar},
             ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
             ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
             ${now}, ${existing?.lastWokeAt ?? null}
@@ -297,6 +300,7 @@ export const layer = Layer.effect(
             persona = excluded.persona,
             -- The bot edits its own notes; a save that omits them must not undo that.
             notes = CASE WHEN ${input.notes === undefined ? 0 : 1} = 1 THEN excluded.notes ELSE bots.notes END,
+            avatar = CASE WHEN ${input.avatar === undefined ? 0 : 1} = 1 THEN excluded.avatar ELSE bots.avatar END,
             model_selection_json = excluded.model_selection_json,
             runtime_mode = excluded.runtime_mode,
             interaction_mode = excluded.interaction_mode,

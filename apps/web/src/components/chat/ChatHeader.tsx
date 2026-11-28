@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
 import { Link } from "@tanstack/react-router";
-import { BotIcon, ChevronDownIcon, Settings2Icon } from "lucide-react";
+import { ChevronDownIcon, Settings2Icon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -47,6 +47,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { BotAvatar } from "../bots/BotStatusLine";
 import { useBotForThread } from "../bots/useBotEnvironmentIds";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -278,7 +279,12 @@ export const ChatHeader = memo(function ChatHeader({
                 search={{ env: activeThreadEnvironmentId }}
                 className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <BotIcon className="size-3.5 shrink-0" />
+                <BotAvatar
+                  name={botForThread.name}
+                  avatar={botForThread.avatar}
+                  seed={botForThread.id}
+                  className="size-4 rounded-sm"
+                />
                 <WorkspaceBreadcrumbText>
                   <T>Bots</T>
                 </WorkspaceBreadcrumbText>

@@ -3,9 +3,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, usePreventRemove, type StaticScreenProps } from "@react-navigation/native";
 import {
   AuthOrchestrationOperateScope,
+  BOT_AVATAR_IDS,
   BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
+  type BotAvatarId,
   BotId,
   EnvironmentId,
   ThreadId,
@@ -39,6 +41,7 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { describeScheduledTaskSchedule } from "../settings/SettingsScheduledTasksRouteScreen";
 import { scheduledTaskDefaultModel } from "../settings/scheduledTaskDraft";
 import {
+  BOT_AVATAR_META,
   botDraftHasChanges,
   botDraftProblem,
   botTriggers,
@@ -345,6 +348,17 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
             </SettingsSection>
             <SettingsSection title={gt("Model")}>
               <SelectRow
+                label={gt("Avatar")}
+                value={`${BOT_AVATAR_META[draft.avatar].emoji} ${BOT_AVATAR_META[draft.avatar].label}`}
+                actions={BOT_AVATAR_IDS.map((avatarId) => ({
+                  id: avatarId,
+                  title: `${BOT_AVATAR_META[avatarId].emoji} ${BOT_AVATAR_META[avatarId].label}`,
+                  state: avatarId === draft.avatar ? ("on" as const) : undefined,
+                }))}
+                onSelect={(id) => edit({ avatar: id as BotAvatarId })}
+              />
+              <SelectRow
+                borderTop
                 label={gt("Model")}
                 value={modelLabel}
                 actions={modelOptions.map((option) => ({

@@ -17,7 +17,7 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { useSettingsEnvironmentFilter } from "../settings/settings-environment-filter";
 import type { SettingsTarget } from "../settings/settings-environment-filter";
-import { botStatusLine } from "./botDraft";
+import { BOT_AVATAR_META, botStatusLine, resolveMobileBotAvatar } from "./botDraft";
 import { useBotsEnabledEnvironments } from "./useBotsAvailable";
 import { useMessages } from "gt-react-native";
 
@@ -122,7 +122,7 @@ function EnvironmentBots(props: { readonly environment: SettingsTarget; readonly
           >
             <View className="min-w-0 flex-1 gap-1">
               <Text textRole="body" className="text-foreground" numberOfLines={1}>
-                {bot.name}
+                {`${BOT_AVATAR_META[resolveMobileBotAvatar(bot.avatar, bot.id)].emoji} ${bot.name}`}
               </Text>
               <Text className="text-sm text-foreground-muted" numberOfLines={1}>
                 {botStatusLine(bot, props.now, m)}
