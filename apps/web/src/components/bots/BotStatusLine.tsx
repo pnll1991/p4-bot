@@ -27,7 +27,7 @@ export function BotAvatar({
       aria-hidden
       className={cn(
         "inline-flex size-9 shrink-0 overflow-hidden rounded-lg ring-1 ring-inset ring-foreground/10",
-        paused && "opacity-55",
+        paused && "opacity-50 saturate-50",
         className,
       )}
     >
@@ -52,7 +52,12 @@ export function BotStatusLine({
   );
   const status = botStatus(bot, isBotThreadWorking(thread));
   return (
-    <span className={cn("tabular-nums", status.kind === "working" && "text-info-foreground")}>
+    <span
+      className={cn(
+        "tabular-nums",
+        status.kind === "working" && "font-medium text-info-foreground",
+      )}
+    >
       {botStatusLabel(status, Date.parse(`${nowMinute}:00.000Z`), messages)}
     </span>
   );

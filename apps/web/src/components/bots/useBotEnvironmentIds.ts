@@ -8,6 +8,7 @@ import { useConnectedEnvironmentIds } from "../../state/environments";
 import { environmentPresentations, environmentSummaries } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { sortBots } from "./bots.logic";
 
 /** The connected environments whose server supports bots and has them turned on in Labs. */
 export function useBotEnvironmentIds(): ReadonlyArray<EnvironmentId> {
@@ -45,6 +46,49 @@ const botHomeThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
 /** Scoped keys of live bot home threads so the main sidebar thread list does not duplicate them. */
 export function useBotHomeThreadKeys(): ReadonlySet<string> {
   return useAtomValue(botHomeThreadKeysAtom);
+}
+
+export interface SidebarBotEntry {
+  readonly environmentId: EnvironmentId;
+  readonly bot: Bot;
+}
+
+const sidebarBotsAtom = Atom.make(
+  (
+    get,
+  ): {
+    readonly entries: ReadonlyArray<SidebarBotEntry>;
+    readonly loaded: boolean;
+  } => {
+    const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
+    const configs = get(environmentPresentations.serverConfigsAtom);
+    const entries: SidebarBotEntry[] = [];
+    let loaded = true;
+    for (const environmentId of connectedIds) {
+      const config = configs.get(environmentId);
+      if (config?.settings.botsEnabled !== true || config.environment.capabilities.bots !== true) {
+        continue;
+      }
+      const result = get(serverEnvironment.botsLive({ environmentId, input: {} }));
+      const data = AsyncResult.getOrElse(result, () => null);
+      if (data === null) {
+        loaded = false;
+        continue;
+      }
+      for (const bot of sortBots(data.bots)) {
+        entries.push({ environmentId, bot });
+      }
+    }
+    return { entries, loaded };
+  },
+).pipe(Atom.withLabel("bots:sidebar-entries"));
+
+/** Live bot entries across all bot-enabled connected environments for the sidebar section. */
+export function useSidebarBots(): {
+  readonly entries: ReadonlyArray<SidebarBotEntry>;
+  readonly loaded: boolean;
+} {
+  return useAtomValue(sidebarBotsAtom);
 }
 
 /** The bot whose home thread is open, or null if this is a normal thread or bots are off. */
