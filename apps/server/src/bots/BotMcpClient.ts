@@ -1,0 +1,333 @@
+import type { BotMcpServerKind } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const MCP_PROTOCOL_VERSION = "2025-03-26";
+const LIST_TIMEOUT_MS = 15_000;
+const CALL_TIMEOUT_MS = 45_000;
+const MAX_LIST_PAGES = 4;
+const MAX_LIST_TOOLS = 200;
+const MAX_TOOL_OUTPUT_CHARS = 32_000;
+
+export interface RemoteMcpTarget {
+  readonly kind: BotMcpServerKind;
+  readonly url: string;
+  readonly authHeaderName?: string | null;
+  readonly authToken?: string | null;
+}
+
+export interface RemoteMcpTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: unknown;
+}
+
+export interface RemoteMcpCallResult {
+  readonly isError: boolean;
+  readonly text: string;
+  readonly structuredContent?: unknown;
+}
+
+export class BotMcpClientError extends Schema.TaggedError<BotMcpClientError>()(
+  "BotMcpClientError",
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
+export function validateBotMcpUrl(raw: string): URL {
+  const trimmed = raw.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new BotMcpClientError({ message: "MCP URL must be a valid http(s) URL." });
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new BotMcpClientError({ message: "MCP URL must use http:// or https://." });
+  }
+  return parsed;
+}
+
+export function resolveMcpAuthHeader(target: RemoteMcpTarget): readonly [string, string] | null {
+  const token = target.authToken?.trim();
+  if (!token) return null;
+  const headerName =
+    target.authHeaderName?.trim() || (target.kind === "composio" ? "x-api-key" : "Authorization");
+  if (
+    headerName.toLowerCase() === "authorization" &&
+    !/^[A-Za-z][A-Za-z0-9+.-]*\s+\S/.test(token)
+  ) {
+    return [headerName, `Bearer ${token}`];
+  }
+  return [headerName, token];
+}
+
+interface JsonRpcResponse {
+  readonly id?: string | number | null;
+  readonly result?: Record<string, unknown>;
+  readonly error?: { readonly code?: number; readonly message?: string };
+}
+
+function parseSseJsonRpcMessages(body: string): ReadonlyArray<JsonRpcResponse> {
+  const messages: Array<JsonRpcResponse> = [];
+  const events = body.split(/\r?\n\r?\n/);
+  for (const event of events) {
+    const dataLines = event
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart());
+    if (dataLines.length === 0) continue;
+    const payload = dataLines.join("\n").trim();
+    if (!payload || payload === "[DONE]") continue;
+    try {
+      const parsed = JSON.parse(payload) as JsonRpcResponse;
+      if (parsed && typeof parsed === "object") messages.push(parsed);
+    } catch {
+      // Ignore non-JSON keepalive events.
+    }
+  }
+  return messages;
+}
+
+async function sendMcpJsonRpc(input: {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly sessionId?: string;
+  readonly method: string;
+  readonly params?: Record<string, unknown>;
+  readonly id?: number;
+  readonly timeoutMs: number;
+}): Promise<{ readonly sessionId: string | undefined; readonly response: JsonRpcResponse | null }> {
+  const headers: Record<string, string> = {
+    Accept: "application/json, text/event-stream",
+    "Content-Type": "application/json",
+    ...input.headers,
+    ...(input.sessionId ? { "Mcp-Session-Id": input.sessionId } : {}),
+  };
+  const body = JSON.stringify({
+    jsonrpc: "2.0",
+    ...(input.id === undefined ? {} : { id: input.id }),
+    method: input.method,
+    ...(input.params === undefined ? {} : { params: input.params }),
+  });
+
+  let res: Response;
+  try {
+    res = await fetch(input.url, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(input.timeoutMs),
+    });
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new BotMcpClientError({
+      message: `Could not reach MCP server: ${detail}`,
+      cause,
+    });
+  }
+
+  const nextSessionId = res.headers.get("mcp-session-id") ?? input.sessionId;
+  if (input.id === undefined) {
+    // Notification; accept 200/202/204 without parsing a body.
+    return { sessionId: nextSessionId, response: null };
+  }
+
+  const text = await res.text();
+  if (!res.ok) {
+    const snippet = text.trim().slice(0, 240);
+    throw new BotMcpClientError({
+      message: snippet
+        ? `MCP server returned HTTP ${res.status}: ${snippet}`
+        : `MCP server returned HTTP ${res.status}.`,
+    });
+  }
+
+  const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+  let rpc: JsonRpcResponse | undefined;
+  if (
+    contentType.includes("text/event-stream") ||
+    text.trimStart().startsWith("event:") ||
+    text.trimStart().startsWith("data:")
+  ) {
+    const messages = parseSseJsonRpcMessages(text);
+    rpc = messages.find((msg) => msg.id === input.id) ?? messages.at(-1);
+  } else if (text.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(text) as JsonRpcResponse | ReadonlyArray<JsonRpcResponse>;
+      rpc = Array.isArray(parsed)
+        ? (parsed.find((msg) => msg.id === input.id) ?? parsed[0])
+        : parsed;
+    } catch (cause) {
+      throw new BotMcpClientError({
+        message: "MCP server returned invalid JSON.",
+        cause,
+      });
+    }
+  }
+
+  if (!rpc) {
+    throw new BotMcpClientError({ message: "MCP server returned an empty response." });
+  }
+  if (rpc.error) {
+    throw new BotMcpClientError({
+      message: rpc.error.message || `MCP error (${rpc.error.code ?? "unknown"}).`,
+    });
+  }
+  return { sessionId: nextSessionId, response: rpc };
+}
+
+async function openMcpSession(target: RemoteMcpTarget, timeoutMs: number) {
+  const url = validateBotMcpUrl(target.url).toString();
+  const auth = resolveMcpAuthHeader(target);
+  const headers: Record<string, string> = auth ? { [auth[0]]: auth[1] } : {};
+
+  const init = await sendMcpJsonRpc({
+    url,
+    headers,
+    method: "initialize",
+    id: 1,
+    params: {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: "t3-code-bot", version: "1.0.0" },
+    },
+    timeoutMs,
+  });
+
+  // Best-effort initialized notification; some stateless servers ignore or return 405.
+  try {
+    await sendMcpJsonRpc({
+      url,
+      headers,
+      sessionId: init.sessionId,
+      method: "notifications/initialized",
+      timeoutMs: Math.min(timeoutMs, 5_000),
+    });
+  } catch {
+    // Ignore notification errors.
+  }
+
+  return { url, headers, sessionId: init.sessionId };
+}
+
+function formatCallContent(result: Record<string, unknown>): RemoteMcpCallResult {
+  const isError = result.isError === true;
+  const parts: Array<string> = [];
+  if (Array.isArray(result.content)) {
+    for (const item of result.content) {
+      if (!item || typeof item !== "object") continue;
+      const entry = item as Record<string, unknown>;
+      if (entry.type === "text" && typeof entry.text === "string") {
+        parts.push(entry.text);
+      } else if (
+        entry.type === "resource" &&
+        entry.resource &&
+        typeof entry.resource === "object"
+      ) {
+        const resource = entry.resource as Record<string, unknown>;
+        if (typeof resource.text === "string") parts.push(resource.text);
+      } else {
+        parts.push(JSON.stringify(entry));
+      }
+    }
+  }
+  let text = parts.join("\n").trim();
+  if (!text && result.structuredContent !== undefined) {
+    text = JSON.stringify(result.structuredContent, null, 2);
+  }
+  if (text.length > MAX_TOOL_OUTPUT_CHARS) {
+    text = `${text.slice(0, MAX_TOOL_OUTPUT_CHARS)}\n… (truncated)`;
+  }
+  return {
+    isError,
+    text,
+    ...(result.structuredContent === undefined
+      ? {}
+      : { structuredContent: result.structuredContent }),
+  };
+}
+
+export const listRemoteMcpTools = (
+  target: RemoteMcpTarget,
+): Effect.Effect<ReadonlyArray<RemoteMcpTool>, BotMcpClientError> =>
+  Effect.tryPromise({
+    try: async () => {
+      const session = await openMcpSession(target, LIST_TIMEOUT_MS);
+      const tools: Array<RemoteMcpTool> = [];
+      let cursor: string | undefined;
+      let requestId = 2;
+
+      for (let page = 0; page < MAX_LIST_PAGES && tools.length < MAX_LIST_TOOLS; page += 1) {
+        const listed = await sendMcpJsonRpc({
+          url: session.url,
+          headers: session.headers,
+          sessionId: session.sessionId,
+          method: "tools/list",
+          id: requestId++,
+          params: cursor === undefined ? {} : { cursor },
+          timeoutMs: LIST_TIMEOUT_MS,
+        });
+        const rawTools = listed.response?.result?.tools;
+        if (Array.isArray(rawTools)) {
+          for (const raw of rawTools) {
+            if (!raw || typeof raw !== "object") continue;
+            const entry = raw as Record<string, unknown>;
+            if (typeof entry.name !== "string" || entry.name.trim().length === 0) continue;
+            tools.push({
+              name: entry.name,
+              description: typeof entry.description === "string" ? entry.description : "",
+              inputSchema: entry.inputSchema ?? { type: "object", properties: {} },
+            });
+            if (tools.length >= MAX_LIST_TOOLS) break;
+          }
+        }
+        const nextCursor = listed.response?.result?.nextCursor;
+        if (typeof nextCursor !== "string" || nextCursor.length === 0) break;
+        cursor = nextCursor;
+      }
+      return tools;
+    },
+    catch: (cause) =>
+      cause instanceof BotMcpClientError
+        ? cause
+        : new BotMcpClientError({
+            message: cause instanceof Error ? cause.message : "Could not list MCP tools.",
+            cause,
+          }),
+  });
+
+export const callRemoteMcpTool = (
+  target: RemoteMcpTarget,
+  input: {
+    readonly name: string;
+    readonly arguments?: Record<string, unknown>;
+  },
+): Effect.Effect<RemoteMcpCallResult, BotMcpClientError> =>
+  Effect.tryPromise({
+    try: async () => {
+      const session = await openMcpSession(target, CALL_TIMEOUT_MS);
+      const called = await sendMcpJsonRpc({
+        url: session.url,
+        headers: session.headers,
+        sessionId: session.sessionId,
+        method: "tools/call",
+        id: 2,
+        params: {
+          name: input.name,
+          arguments: input.arguments ?? {},
+        },
+        timeoutMs: CALL_TIMEOUT_MS,
+      });
+      return formatCallContent(called.response?.result ?? {});
+    },
+    catch: (cause) =>
+      cause instanceof BotMcpClientError
+        ? cause
+        : new BotMcpClientError({
+            message: cause instanceof Error ? cause.message : "MCP tool call failed.",
+            cause,
+          }),
+  });

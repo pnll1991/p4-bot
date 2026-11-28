@@ -4,14 +4,18 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import {
   AuthOrchestrationOperateScope,
+  BOT_MCP_MAX_SERVERS,
   BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
   clampManagedRuntimeMode,
   type Bot,
   type BotAvatarId,
+  type BotMcpServer,
+  type BotMcpServerInput,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -20,18 +24,23 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
+  CheckIcon,
+  CopyIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
+  PlugIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
+import { useEnvironmentHttpBaseUrl } from "../../state/environments";
 import { useServerConfigs, waitForThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -49,6 +58,7 @@ import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
 import { botTriggers } from "./bots.logic";
+import { BotMcpDialog } from "./BotMcpDialog";
 import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
 import { BotTriggerDialog } from "./BotTriggerDialog";
@@ -291,6 +301,8 @@ export function BotEditor({
       </fieldset>
 
       <BotTriggers environmentId={environmentId} bot={bot} canEdit={canEdit} />
+
+      <BotIntegrations environmentId={environmentId} bot={bot} canEdit={canEdit} />
     </div>
   );
 }
@@ -319,7 +331,7 @@ function BotTriggers({
             <T>Triggers</T>
           </h3>
           <p className="text-xs text-muted-foreground">
-            <T>Schedules that wake this bot with a message.</T>
+            <T>Schedules and webhooks that wake this bot with a message.</T>
           </p>
         </div>
         <Button
@@ -341,7 +353,7 @@ function BotTriggers({
         <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
           <T>No triggers yet. The bot only wakes when you open its chat.</T>
         </p>
-      ) : (
+      ) : triggers.length > 0 ? (
         <ul className="divide-y divide-border/50 rounded-lg border border-border/60">
           {triggers.map((task) => (
             <BotTriggerRow
@@ -354,7 +366,7 @@ function BotTriggers({
             />
           ))}
         </ul>
-      )}
+      ) : null}
       {editor ? (
         <BotTriggerDialog
           key={editor.task?.id ?? "new"}
@@ -385,7 +397,9 @@ function BotTriggerRow({
   const gt = useGT();
   const messages = useMessages();
   const locale = useLocale();
+  const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { isCopied, copyToClipboard } = useCopyToClipboard();
   const [busy, setBusy] = useState(false);
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "bot trigger enabled",
@@ -394,6 +408,8 @@ function BotTriggerRow({
     label: "bot trigger delete",
   });
   const isWebhook = task.schedule.type === "webhook";
+  const resolvedWebhook =
+    isWebhook && task.webhook ? webhookAddress(task.webhook, httpBaseUrl, messages) : null;
   const act = async (action: "toggle" | "delete") => {
     if (busy) return;
     if (action === "delete") {
@@ -440,7 +456,18 @@ function BotTriggerRow({
           )}
         </p>
       </div>
-      {isWebhook ? <Badge variant="outline">{gt("Webhook")}</Badge> : null}
+      {resolvedWebhook && resolvedWebhook.copyable ? (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          onClick={() => copyToClipboard(resolvedWebhook.address)}
+        >
+          {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+          {isCopied ? gt("Copied") : gt("Copy URL")}
+        </Button>
+      ) : isWebhook ? (
+        <Badge variant="outline">{gt("Webhook")}</Badge>
+      ) : null}
       <Switch
         checked={task.enabled}
         disabled={busy || !canEdit}
@@ -461,18 +488,257 @@ function BotTriggerRow({
           <MoreHorizontalIcon className="size-4" />
         </MenuTrigger>
         <MenuPopup align="end">
-          {isWebhook ? null : (
-            <>
-              <MenuItem onClick={onEdit}>
-                <PencilIcon />
-                <T>Edit</T>
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
+          <MenuItem onClick={onEdit}>
+            <PencilIcon />
+            <T>Edit</T>
+          </MenuItem>
+          <MenuSeparator />
           <MenuItem onClick={() => void act("delete")}>
             <Trash2Icon />
             <T context="verb, delete the trigger">Delete</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    </li>
+  );
+}
+
+function mcpHostLabel(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).host;
+  } catch {
+    return rawUrl;
+  }
+}
+
+function toMcpInputs(servers: ReadonlyArray<BotMcpServer>): ReadonlyArray<BotMcpServerInput> {
+  return servers.map((server) => ({
+    id: server.id,
+    name: server.name,
+    kind: server.kind,
+    url: server.url,
+    authHeaderName: server.authHeaderName ?? null,
+    enabled: server.enabled,
+  }));
+}
+
+function BotIntegrations({
+  environmentId,
+  bot,
+  canEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: Bot;
+  readonly canEdit: boolean;
+}) {
+  const gt = useGT();
+  const [editor, setEditor] = useState<{ readonly server: BotMcpServer | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot mcp save" });
+  const servers = bot.mcpServers ?? [];
+
+  const persistServers = async (
+    nextServers: ReadonlyArray<BotMcpServerInput>,
+  ): Promise<boolean> => {
+    setBusy(true);
+    const result = await upsertBot({
+      environmentId,
+      input: {
+        id: bot.id,
+        name: bot.name,
+        persona: bot.persona,
+        modelSelection: bot.modelSelection,
+        runtimeMode: bot.runtimeMode,
+        interactionMode: bot.interactionMode,
+        enabled: bot.enabled,
+        mcpServers: [...nextServers],
+      },
+    });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        reportBotFailure(gt("Could not save integration"), squashAtomCommandFailure(result));
+      }
+      return false;
+    }
+    return true;
+  };
+
+  const handleSave = async (next: BotMcpServerInput) => {
+    const existingIndex = servers.findIndex((candidate) => candidate.id === next.id);
+    const inputs = [...toMcpInputs(servers)];
+    if (existingIndex === -1) inputs.push(next);
+    else inputs[existingIndex] = next;
+    const ok = await persistServers(inputs);
+    if (ok) setEditor(null);
+  };
+
+  const handleToggle = async (target: BotMcpServer) => {
+    if (busy) return;
+    const inputs = toMcpInputs(servers).map((item) =>
+      item.id === target.id ? { ...item, enabled: !item.enabled } : item,
+    );
+    await persistServers(inputs);
+  };
+
+  const handleDelete = async (target: BotMcpServer) => {
+    if (busy) return;
+    const message = `${gt('Remove "{name}"?', { name: target.name })}\n${gt("This bot will no longer be able to call its tools.")}`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    const inputs = toMcpInputs(servers).filter((item) => item.id !== target.id);
+    await persistServers(inputs);
+  };
+
+  return (
+    <section className="space-y-3 border-t border-border/60 pt-6">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold">
+            <T>Integrations</T>
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            <T>Composio and remote MCP servers available to this bot.</T>
+          </p>
+        </div>
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          disabled={!canEdit || busy || servers.length >= BOT_MCP_MAX_SERVERS}
+          onClick={() => setEditor({ server: null })}
+        >
+          <PlusIcon className="size-3" />
+          <T>Add integration</T>
+        </Button>
+      </div>
+      {servers.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
+          <T>
+            No integrations yet. Connect Composio or an HTTP MCP server so this bot can use external
+            tools.
+          </T>
+        </p>
+      ) : (
+        <ul className="divide-y divide-border/50 rounded-lg border border-border/60">
+          {servers.map((server) => (
+            <BotIntegrationRow
+              key={server.id}
+              environmentId={environmentId}
+              botId={bot.id}
+              server={server}
+              disabled={!canEdit || busy}
+              onToggle={() => void handleToggle(server)}
+              onEdit={() => setEditor({ server })}
+              onDelete={() => void handleDelete(server)}
+            />
+          ))}
+        </ul>
+      )}
+      {editor ? (
+        <BotMcpDialog
+          key={editor.server?.id ?? "new"}
+          environmentId={environmentId}
+          botId={bot.id}
+          server={editor.server}
+          saving={busy}
+          onClose={() => setEditor(null)}
+          onSave={handleSave}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function BotIntegrationRow({
+  environmentId,
+  botId,
+  server,
+  disabled,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly botId: Bot["id"];
+  readonly server: BotMcpServer;
+  readonly disabled: boolean;
+  readonly onToggle: () => void;
+  readonly onEdit: () => void;
+  readonly onDelete: () => void;
+}) {
+  const gt = useGT();
+  const [testing, setTesting] = useState(false);
+  const [toolCount, setToolCount] = useState<number | null>(null);
+  const testMcpServer = useAtomCommand(serverEnvironment.testBotMcpServer, {
+    label: "bot mcp test row",
+  });
+
+  const runTest = async () => {
+    if (testing) return;
+    setTesting(true);
+    const result = await testMcpServer({
+      environmentId,
+      input: {
+        botId,
+        serverId: server.id,
+        kind: server.kind,
+        url: server.url,
+        authHeaderName: server.authHeaderName ?? null,
+      },
+    });
+    setTesting(false);
+    if (result._tag === "Success") {
+      setToolCount(result.value.toolCount);
+      return;
+    }
+    if (!isAtomCommandInterrupted(result)) {
+      setToolCount(null);
+      reportBotFailure(gt("Connection failed"), squashAtomCommandFailure(result));
+    }
+  };
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{server.name}</p>
+        <p className="truncate text-xs text-muted-foreground tabular-nums">
+          {server.kind === "composio" ? gt("Composio") : gt("MCP")} · {mcpHostLabel(server.url)}
+          {toolCount !== null ? ` · ${gt("{count} tools", { count: toolCount })}` : ""}
+        </p>
+      </div>
+      <Button size="xs" variant="ghost-muted" disabled={testing} onClick={() => void runTest()}>
+        <PlugIcon className="size-3" />
+        {testing ? gt("Testing…") : gt("Test")}
+      </Button>
+      <Switch
+        checked={server.enabled}
+        disabled={disabled}
+        aria-label={gt("Enable {name}", { name: server.name })}
+        onCheckedChange={onToggle}
+      />
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={disabled}
+              aria-label={gt("Actions for {name}", { name: server.name })}
+            />
+          }
+        >
+          <MoreHorizontalIcon className="size-4" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={onEdit}>
+            <PencilIcon />
+            <T>Edit</T>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem onClick={onDelete}>
+            <Trash2Icon />
+            <T context="verb, remove the integration">Remove</T>
           </MenuItem>
         </MenuPopup>
       </Menu>

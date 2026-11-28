@@ -481,6 +481,8 @@ import {
   BotListResult,
   BotMutationResult,
   BotSetEnabledInput,
+  BotTestMcpServerInput,
+  BotTestMcpServerResult,
   BotUpsertInput,
   BotWakeInput,
   BotWakeResult,
@@ -700,6 +702,7 @@ export const WS_METHODS = {
   botsSetEnabled: "bots.setEnabled",
   botsDelete: "bots.delete",
   botsWake: "bots.wake",
+  botsTestMcpServer: "bots.testMcpServer",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2541,6 +2544,12 @@ const WsBotsWakeRpc = Rpc.make(WS_METHODS.botsWake, {
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsTestMcpServerRpc = Rpc.make(WS_METHODS.botsTestMcpServer, {
+  payload: BotTestMcpServerInput,
+  success: BotTestMcpServerResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2737,6 +2746,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSetEnabledRpc,
   WsBotsDeleteRpc,
   WsBotsWakeRpc,
+  WsBotsTestMcpServerRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

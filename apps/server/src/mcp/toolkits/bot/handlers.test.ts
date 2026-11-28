@@ -20,6 +20,17 @@ const bot: Bot = {
   name: "Ada",
   persona: "Watches builds.",
   notes: "seen #1",
+  mcpServers: [
+    {
+      id: "composio-1",
+      name: "Composio",
+      kind: "composio",
+      url: "https://connect.composio.dev/mcp",
+      authHeaderName: "x-api-key",
+      hasAuthToken: true,
+      enabled: true,
+    },
+  ],
   threadId: homeThread,
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
   runtimeMode: "full-access",
@@ -53,6 +64,27 @@ const layerFor = (threadId: ThreadId) =>
       findByThread: (id) => Effect.succeed(id === homeThread ? bot : null),
       updateNotes: ({ threadId: id, notes }) =>
         Effect.succeed(id === homeThread ? { ...bot, notes } : null),
+      listMcpToolsForThread: ({ threadId: id }) =>
+        id === homeThread
+          ? Effect.succeed([
+              {
+                serverId: "composio-1",
+                serverName: "Composio",
+                kind: "composio" as const,
+                tool: {
+                  name: "GITHUB_LIST_ISSUES",
+                  description: "List GitHub issues",
+                  inputSchema: { type: "object", properties: {} },
+                },
+              },
+            ])
+          : Effect.fail(
+              new (class extends Error {
+                override message = "This thread is not a bot's home thread.";
+              })() as never,
+            ),
+      callMcpToolForThread: ({ server, tool }) =>
+        Effect.succeed({ isError: false, text: `ok:${server}:${tool}` }),
     }),
   );
 
@@ -112,4 +144,38 @@ it.effect("any other thread is told it is not a bot's home thread", () =>
     expect(results[0]).toMatchObject(expected);
     expect(results[1]).toMatchObject(expected);
   }),
+);
+
+it.effect("t3_bot_mcp lists and calls configured MCP servers for a bot thread", () =>
+  Effect.gen(function* () {
+    const toolkit = yield* BotToolkit;
+    const run = (params: Record<string, unknown>) =>
+      toolkit.handle("t3_bot_mcp", params as never).pipe(
+        Stream.unwrap,
+        Stream.runCollect,
+        Effect.map((parts) => parts.at(-1)?.result),
+      );
+    const servers = yield* run({ action: "servers" });
+    expect(servers).toEqual({
+      servers: [{ id: "composio-1", name: "Composio", kind: "composio" }],
+    });
+    const tools = yield* run({ action: "list_tools" });
+    expect(tools).toMatchObject({
+      tools: [{ serverName: "Composio", name: "GITHUB_LIST_ISSUES" }],
+    });
+    const called = yield* run({
+      action: "call_tool",
+      server: "Composio",
+      tool: "GITHUB_LIST_ISSUES",
+    });
+    expect(called).toEqual({
+      result: { isError: false, text: "ok:Composio:GITHUB_LIST_ISSUES" },
+    });
+  }).pipe(
+    Effect.provide(
+      McpToolAccess.HandlersLayer.layer(BotHandlers.layer).pipe(
+        Layer.provideMerge(layerFor(homeThread)),
+      ),
+    ),
+  ),
 );

@@ -7,8 +7,11 @@ import {
   type BotDeleteInput,
   type BotDeleteResult,
   type BotListResult,
+  type BotMcpServerKind,
   type BotMutationResult,
   type BotSetEnabledInput,
+  type BotTestMcpServerInput,
+  type BotTestMcpServerResult,
   type BotUpsertInput,
   type BotWakeInput,
   type BotWakeResult,
@@ -32,6 +35,13 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import {
+  callRemoteMcpTool,
+  listRemoteMcpTools,
+  validateBotMcpUrl,
+  type RemoteMcpCallResult,
+  type RemoteMcpTool,
+} from "./BotMcpClient.ts";
 import { ensureBotSchema } from "./BotSchema.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -71,6 +81,18 @@ interface BotRow {
   readonly last_woke_at: string | null;
 }
 
+interface BotMcpServerRow {
+  readonly bot_id: string;
+  readonly server_id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly url: string;
+  readonly auth_header_name: string | null;
+  readonly auth_token: string | null;
+  readonly enabled: number;
+  readonly sort_order: number;
+}
+
 /** What wakes a bot, and the message it leaves in the bot's home thread. */
 interface BotWakeRequest {
   /** Names what woke the bot, such as `schedule "Morning check"`. */
@@ -89,14 +111,26 @@ const fence = (text: string, tag: string) =>
 
 /** The text a wake leaves in the bot's thread: who the bot is, what it remembers, what woke it. */
 export function renderWakePrompt(
-  bot: Pick<Bot, "name" | "persona" | "notes">,
+  bot: Pick<Bot, "name" | "persona" | "notes" | "mcpServers">,
   reason: string,
   prompt: string,
 ): string {
+  const enabledIntegrations = (bot.mcpServers ?? []).filter((server) => server.enabled);
+  const integrationLine =
+    enabledIntegrations.length === 0
+      ? []
+      : [
+          `External MCP integrations enabled for you: ${enabledIntegrations
+            .map((server) => `${server.name} (${server.kind})`)
+            .join(
+              ", ",
+            )}. Use the t3_bot_mcp tool (list_tools / call_tool) to inspect and call their tools.`,
+        ];
   return [
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
     `<persona>${fence(bot.persona, "persona")}</persona>`,
     "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
+    ...integrationLine,
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
     `<notes>${fence(bot.notes, "notes")}</notes>`,
     `Woken by: ${reason}.`,
@@ -138,6 +172,31 @@ export class BotService extends Context.Service<
     readonly unbindThread: (threadId: ThreadId) => Effect.Effect<void, BotError>;
     /** Fires when bots deleted triggers, so scheduled task lists can refresh. */
     readonly subscribeTriggerChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
+    /** Verifies connectivity to a Composio or custom HTTP MCP endpoint and reports its tools. */
+    readonly testMcpServer: (
+      input: BotTestMcpServerInput,
+    ) => Effect.Effect<BotTestMcpServerResult, BotError>;
+    /** Lists remote MCP tools configured on the bot owning `threadId`. */
+    readonly listMcpToolsForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly server?: string;
+      readonly query?: string;
+    }) => Effect.Effect<
+      ReadonlyArray<{
+        readonly serverId: string;
+        readonly serverName: string;
+        readonly kind: BotMcpServerKind;
+        readonly tool: RemoteMcpTool;
+      }>,
+      BotError
+    >;
+    /** Calls a remote MCP tool configured on the bot owning `threadId`. */
+    readonly callMcpToolForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly server: string;
+      readonly tool: string;
+      readonly arguments?: Record<string, unknown>;
+    }) => Effect.Effect<RemoteMcpCallResult, BotError>;
   }
 >()("t3/bots/BotService") {}
 
@@ -150,14 +209,24 @@ function botError(message: string, input?: { botId?: BotId; cause?: unknown }) {
 }
 
 const decodeRow = Effect.fnUntraced(
-  function* (row: BotRow) {
+  function* (row: BotRow, mcpRows: ReadonlyArray<BotMcpServerRow>) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
+    const mcpServers = mcpRows.map((mcp) => ({
+      id: mcp.server_id,
+      name: mcp.name,
+      kind: mcp.kind,
+      url: mcp.url,
+      ...(mcp.auth_header_name ? { authHeaderName: mcp.auth_header_name } : {}),
+      hasAuthToken: Boolean(mcp.auth_token && mcp.auth_token.length > 0),
+      enabled: mcp.enabled === 1,
+    }));
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
       persona: row.persona,
       notes: row.notes,
       avatar: row.avatar,
+      ...(mcpServers.length === 0 ? {} : { mcpServers }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -214,11 +283,36 @@ export const layer = Layer.effect(
       );
     });
 
+    const loadMcpRowsForBots = Effect.fn("BotService.loadMcpRowsForBots")(function* (
+      botIds: ReadonlyArray<string>,
+    ) {
+      const grouped = new Map<string, Array<BotMcpServerRow>>();
+      if (botIds.length === 0) return grouped;
+      const rows = yield* sql<BotMcpServerRow>`
+        SELECT * FROM bot_mcp_servers
+        WHERE bot_id IN ${sql.in(botIds)}
+        ORDER BY sort_order ASC, server_id ASC
+      `.pipe(NodeSqliteClient.readOnly);
+      for (const row of rows) {
+        const list = grouped.get(row.bot_id);
+        if (list) list.push(row);
+        else grouped.set(row.bot_id, [row]);
+      }
+      return grouped;
+    });
+
     const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
       const rows = yield* listRows().pipe(
         Effect.mapError((cause) => botError("Could not list bots.", { cause })),
       );
-      const bots = yield* Effect.forEach(rows, decodeRow, { concurrency: 1 });
+      const mcpByBot = yield* loadMcpRowsForBots(rows.map((row) => row.bot_id)).pipe(
+        Effect.mapError((cause) => botError("Could not load bot integrations.", { cause })),
+      );
+      const bots = yield* Effect.forEach(
+        rows,
+        (row) => decodeRow(row, mcpByBot.get(row.bot_id) ?? []),
+        { concurrency: 1 },
+      );
       return { bots };
     });
 
@@ -227,7 +321,13 @@ export const layer = Layer.effect(
         NodeSqliteClient.readOnly,
         Effect.mapError((cause) => botError("Could not load bot.", { botId: id, cause })),
       );
-      return rows[0] === undefined ? null : yield* decodeRow(rows[0]);
+      if (rows[0] === undefined) return null;
+      const mcpByBot = yield* loadMcpRowsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load bot integrations.", { botId: id, cause }),
+        ),
+      );
+      return yield* decodeRow(rows[0], mcpByBot.get(id) ?? []);
     });
 
     const findByThread: BotService["Service"]["findByThread"] = Effect.fn(
@@ -237,7 +337,11 @@ export const layer = Layer.effect(
         NodeSqliteClient.readOnly,
         Effect.mapError((cause) => botError("Could not load bot.", { cause })),
       );
-      return rows[0] === undefined ? null : yield* decodeRow(rows[0]);
+      if (rows[0] === undefined) return null;
+      const mcpByBot = yield* loadMcpRowsForBots([rows[0].bot_id]).pipe(
+        Effect.mapError((cause) => botError("Could not load bot integrations.", { cause })),
+      );
+      return yield* decodeRow(rows[0], mcpByBot.get(rows[0].bot_id) ?? []);
     });
 
     const load = Effect.fn("BotService.load")(function* (id: BotId) {
@@ -284,29 +388,75 @@ export const layer = Layer.effect(
           runtimeMode: input.runtimeMode,
         });
         if (denial !== undefined) return yield* botError(denial, { botId: id });
-        yield* sql`
-          INSERT INTO bots (
-            bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
-            runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
-          ) VALUES (
-            ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
-            ${input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar},
-            ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
-            ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
-            ${now}, ${existing?.lastWokeAt ?? null}
+        if (input.mcpServers !== undefined) {
+          for (const server of input.mcpServers) {
+            try {
+              validateBotMcpUrl(server.url);
+            } catch (cause) {
+              return yield* botError(
+                cause instanceof Error ? cause.message : "Invalid MCP server URL.",
+                { botId: id, cause },
+              );
+            }
+          }
+        }
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO bots (
+                  bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
+                  runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
+                ) VALUES (
+                  ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
+                  ${input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar},
+                  ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
+                  ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
+                  ${now}, ${existing?.lastWokeAt ?? null}
+                )
+                ON CONFLICT (bot_id) DO UPDATE SET
+                  name = excluded.name,
+                  persona = excluded.persona,
+                  -- The bot edits its own notes; a save that omits them must not undo that.
+                  notes = CASE WHEN ${input.notes === undefined ? 0 : 1} = 1 THEN excluded.notes ELSE bots.notes END,
+                  avatar = CASE WHEN ${input.avatar === undefined ? 0 : 1} = 1 THEN excluded.avatar ELSE bots.avatar END,
+                  model_selection_json = excluded.model_selection_json,
+                  runtime_mode = excluded.runtime_mode,
+                  interaction_mode = excluded.interaction_mode,
+                  enabled = excluded.enabled,
+                  updated_at = excluded.updated_at
+              `;
+              if (input.mcpServers !== undefined) {
+                const existingMcp = yield* sql<{
+                  server_id: string;
+                  auth_token: string | null;
+                }>`SELECT server_id, auth_token FROM bot_mcp_servers WHERE bot_id = ${id}`;
+                const storedTokens = new Map(
+                  existingMcp.map((row) => [row.server_id, row.auth_token]),
+                );
+                yield* sql`DELETE FROM bot_mcp_servers WHERE bot_id = ${id}`;
+                for (let index = 0; index < input.mcpServers.length; index += 1) {
+                  const server = input.mcpServers[index]!;
+                  const headerName = server.authHeaderName?.trim() || null;
+                  const token =
+                    server.authToken === undefined
+                      ? (storedTokens.get(server.id) ?? null)
+                      : server.authToken === null || server.authToken.trim() === ""
+                        ? null
+                        : server.authToken.trim();
+                  yield* sql`
+                    INSERT INTO bot_mcp_servers (
+                      bot_id, server_id, name, kind, url, auth_header_name, auth_token, enabled, sort_order
+                    ) VALUES (
+                      ${id}, ${server.id}, ${server.name}, ${server.kind}, ${server.url.trim()},
+                      ${headerName}, ${token}, ${server.enabled ? 1 : 0}, ${index}
+                    )
+                  `;
+                }
+              }
+            }),
           )
-          ON CONFLICT (bot_id) DO UPDATE SET
-            name = excluded.name,
-            persona = excluded.persona,
-            -- The bot edits its own notes; a save that omits them must not undo that.
-            notes = CASE WHEN ${input.notes === undefined ? 0 : 1} = 1 THEN excluded.notes ELSE bots.notes END,
-            avatar = CASE WHEN ${input.avatar === undefined ? 0 : 1} = 1 THEN excluded.avatar ELSE bots.avatar END,
-            model_selection_json = excluded.model_selection_json,
-            runtime_mode = excluded.runtime_mode,
-            interaction_mode = excluded.interaction_mode,
-            enabled = excluded.enabled,
-            updated_at = excluded.updated_at
-        `.pipe(Effect.mapError((cause) => botError("Could not save bot.", { botId: id, cause })));
+          .pipe(Effect.mapError((cause) => botError("Could not save bot.", { botId: id, cause })));
         yield* notifyChanged;
         return { bot: yield* load(id) };
       },
@@ -344,6 +494,7 @@ export const layer = Layer.effect(
               WHERE task_id IN (SELECT scheduled_task_id FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)})
             `;
             yield* sql`DELETE FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_mcp_servers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -523,6 +674,148 @@ export const layer = Layer.effect(
       );
     });
 
+    const testMcpServer: BotService["Service"]["testMcpServer"] = Effect.fn(
+      "BotService.testMcpServer",
+    )(function* (input) {
+      let authToken =
+        input.authToken === undefined
+          ? undefined
+          : input.authToken === null || input.authToken.trim() === ""
+            ? null
+            : input.authToken.trim();
+      if (authToken === undefined && input.botId !== undefined && input.serverId !== undefined) {
+        const stored = yield* sql<{ auth_token: string | null }>`
+          SELECT auth_token FROM bot_mcp_servers
+          WHERE bot_id = ${input.botId} AND server_id = ${input.serverId}
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) =>
+            botError("Could not read stored integration token.", { botId: input.botId, cause }),
+          ),
+        );
+        authToken = stored[0]?.auth_token ?? null;
+      }
+      const tools = yield* listRemoteMcpTools({
+        kind: input.kind,
+        url: input.url,
+        authHeaderName: input.authHeaderName ?? null,
+        authToken: authToken ?? null,
+      }).pipe(
+        Effect.mapError((cause) =>
+          botError(cause.message, {
+            ...(input.botId === undefined ? {} : { botId: input.botId }),
+            cause,
+          }),
+        ),
+      );
+      return {
+        toolCount: tools.length,
+        toolNames: tools.slice(0, 25).map((tool) => tool.name),
+      };
+    });
+
+    const loadEnabledMcpForThread = Effect.fn("BotService.loadEnabledMcpForThread")(function* (
+      threadId: ThreadId,
+    ) {
+      const bot = yield* findByThread(threadId);
+      if (bot === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const mcpByBot = yield* loadMcpRowsForBots([bot.id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load bot integrations.", { botId: bot.id, cause }),
+        ),
+      );
+      return {
+        bot,
+        servers: (mcpByBot.get(bot.id) ?? []).filter((row) => row.enabled === 1),
+      };
+    });
+
+    const matchesServerRef = (row: BotMcpServerRow, ref: string) => {
+      const normalized = ref.trim().toLowerCase();
+      return row.server_id.toLowerCase() === normalized || row.name.toLowerCase() === normalized;
+    };
+
+    const listMcpToolsForThread: BotService["Service"]["listMcpToolsForThread"] = Effect.fn(
+      "BotService.listMcpToolsForThread",
+    )(function* (input) {
+      const { bot, servers } = yield* loadEnabledMcpForThread(input.threadId);
+      const selected =
+        input.server && input.server.trim().length > 0
+          ? servers.filter((row) => matchesServerRef(row, input.server!))
+          : servers;
+      if (selected.length === 0) return [];
+      const query = input.query?.trim().toLowerCase() ?? "";
+      const batches = yield* Effect.forEach(
+        selected,
+        (row) =>
+          listRemoteMcpTools({
+            kind: row.kind as BotMcpServerKind,
+            url: row.url,
+            authHeaderName: row.auth_header_name,
+            authToken: row.auth_token,
+          }).pipe(
+            Effect.map((tools) =>
+              tools.map((tool) => ({
+                serverId: row.server_id,
+                serverName: row.name,
+                kind: row.kind as BotMcpServerKind,
+                tool,
+              })),
+            ),
+            Effect.mapError((cause) =>
+              botError(`Integration "${row.name}": ${cause.message}`, { botId: bot.id, cause }),
+            ),
+          ),
+        { concurrency: 4 },
+      );
+      const flattened = batches.flat();
+      const filtered = query
+        ? flattened.filter(
+            (entry) =>
+              entry.tool.name.toLowerCase().includes(query) ||
+              entry.tool.description.toLowerCase().includes(query) ||
+              entry.serverName.toLowerCase().includes(query),
+          )
+        : flattened;
+      return filtered.slice(0, 40);
+    });
+
+    const callMcpToolForThread: BotService["Service"]["callMcpToolForThread"] = Effect.fn(
+      "BotService.callMcpToolForThread",
+    )(function* (input) {
+      const { bot, servers } = yield* loadEnabledMcpForThread(input.threadId);
+      const target = servers.find((row) => matchesServerRef(row, input.server));
+      if (!target) {
+        return yield* botError(
+          `No enabled MCP integration matches "${input.server}" on this bot.`,
+          {
+            botId: bot.id,
+          },
+        );
+      }
+      return yield* callRemoteMcpTool(
+        {
+          kind: target.kind as BotMcpServerKind,
+          url: target.url,
+          authHeaderName: target.auth_header_name,
+          authToken: target.auth_token,
+        },
+        {
+          name: input.tool,
+          ...(input.arguments === undefined ? {} : { arguments: input.arguments }),
+        },
+      ).pipe(
+        Effect.mapError((cause) =>
+          botError(`Integration "${target.name}" (${input.tool}): ${cause.message}`, {
+            botId: bot.id,
+            cause,
+          }),
+        ),
+      );
+    });
+
     return BotService.of({
       list,
       subscribeList,
@@ -538,6 +831,9 @@ export const layer = Layer.effect(
       subscribeTriggerChanges: PubSub.subscribe(triggerChangesPubSub).pipe(
         Effect.map(Stream.fromSubscription),
       ),
+      testMcpServer,
+      listMcpToolsForThread,
+      callMcpToolForThread,
     });
   }),
 );

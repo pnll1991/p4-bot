@@ -393,13 +393,85 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 3 }]);
+    assert.deepEqual(versions, [{ version: 4 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
     // Upstream migrations still run cleanly on a database that already has the bot tables.
     assert.deepStrictEqual(yield* runMigrations(), []);
-    const links = yield* sql`SELECT name FROM sqlite_master WHERE name = 'bot_triggers'`;
-    assert.lengthOf(links, 1);
+    const links =
+      yield* sql`SELECT name FROM sqlite_master WHERE name IN ('bot_triggers', 'bot_mcp_servers')`;
+    assert.lengthOf(links, 2);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("mcpServers persist, mask secrets on read, and preserve stored tokens on update", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const created = yield* bots.upsert(
+        botInput({
+          name: "Composio Bot",
+          persona: "Syncs issues.",
+          mcpServers: [
+            {
+              id: "composio-1",
+              name: "Composio",
+              kind: "composio",
+              url: "https://connect.composio.dev/mcp",
+              authHeaderName: "x-api-key",
+              authToken: "ck_secret_token",
+              enabled: true,
+            },
+          ],
+        }),
+      );
+      assert.lengthOf(created.bot.mcpServers ?? [], 1);
+      assert.equal(created.bot.mcpServers?.[0]?.hasAuthToken, true);
+      assert.isFalse("authToken" in (created.bot.mcpServers?.[0] ?? {}));
+
+      // Omitting authToken on a subsequent save preserves the stored secret.
+      const updated = yield* bots.upsert(
+        botInput({
+          id: created.bot.id,
+          name: "Composio Bot",
+          persona: "Syncs issues.",
+          mcpServers: [
+            {
+              id: "composio-1",
+              name: "Composio Prod",
+              kind: "composio",
+              url: "https://connect.composio.dev/mcp",
+              authHeaderName: "x-api-key",
+              enabled: true,
+            },
+          ],
+        }),
+      );
+      assert.equal(updated.bot.mcpServers?.[0]?.name, "Composio Prod");
+      assert.equal(updated.bot.mcpServers?.[0]?.hasAuthToken, true);
+
+      // Clearing authToken with null removes the stored secret.
+      const cleared = yield* bots.upsert(
+        botInput({
+          id: created.bot.id,
+          name: "Composio Bot",
+          persona: "Syncs issues.",
+          mcpServers: [
+            {
+              id: "composio-1",
+              name: "Composio Prod",
+              kind: "composio",
+              url: "https://connect.composio.dev/mcp",
+              authHeaderName: "x-api-key",
+              authToken: null,
+              enabled: true,
+            },
+          ],
+        }),
+      );
+      assert.equal(cleared.bot.mcpServers?.[0]?.hasAuthToken, false);
+    }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

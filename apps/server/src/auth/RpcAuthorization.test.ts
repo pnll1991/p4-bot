@@ -61,6 +61,7 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.botsSetEnabled,
       WS_METHODS.botsDelete,
       WS_METHODS.botsWake,
+      WS_METHODS.botsTestMcpServer,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
