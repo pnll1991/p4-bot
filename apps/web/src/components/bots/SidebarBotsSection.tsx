@@ -17,10 +17,9 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams, isThreadRoutePathname } from "../../threadRoutes";
-import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { SidebarGroup, useSidebar } from "../ui/sidebar";
+import { SidebarGroup, SidebarMenuButton, useSidebar } from "../ui/sidebar";
 import { reportBotFailure } from "./botActions";
 import { BotCreateDialog } from "./BotCreateDialog";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
@@ -66,20 +65,14 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
 
   return (
     <SidebarGroup>
-      <div className="group/bots-header relative mx-0.5">
+      <div className="group/bots-header relative">
         <CollapsibleSectionHeader
           expanded={expanded}
           aria-controls={hasVisibleRows ? listId : undefined}
           onClick={() => setExpanded((current) => !current)}
           accessory={
             showCollapsedCount ? (
-              <span
-                className={cn(
-                  "font-normal tabular-nums",
-                  showHeaderCreate &&
-                    "group-any-hover/bots-header:invisible group-has-focus-visible/bots-header:invisible pointer-coarse:invisible",
-                )}
-              >
+              <span className="text-2xs font-normal tabular-nums text-secondary-label transition-colors group-hover/section-header:text-sidebar-foreground group-focus-visible/section-header:text-sidebar-foreground">
                 {totalBots}
               </span>
             ) : undefined
@@ -90,26 +83,24 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
         {showHeaderCreate ? (
           <span
             className={cn(
-              "absolute inset-y-0 end-5 flex items-center",
-              showCollapsedCount &&
-                "pointer-events-none opacity-0 transition-opacity group-has-focus-visible/bots-header:pointer-events-auto group-has-focus-visible/bots-header:opacity-100 group-any-hover/bots-header:pointer-events-auto group-any-hover/bots-header:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+              "absolute inset-y-0 flex items-center",
+              showCollapsedCount
+                ? "pointer-events-none end-11 opacity-0 transition-opacity group-has-focus-visible/bots-header:pointer-events-auto group-has-focus-visible/bots-header:opacity-100 group-any-hover/bots-header:pointer-events-auto group-any-hover/bots-header:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+                : "end-6",
             )}
           >
-            <span className="flex rounded-(--control-radius) bg-sidebar px-1">
-              <SharedTooltipTrigger
-                render={
-                  <Button
-                    size="icon-xs"
-                    variant="ghost-muted"
-                    aria-label={gt("New bot")}
-                    onClick={() => setCreating(true)}
-                  />
-                }
-                label={gt("New bot")}
-              >
-                <PlusIcon aria-hidden />
-              </SharedTooltipTrigger>
-            </span>
+            <SharedTooltipTrigger
+              render={
+                <SidebarMenuButton
+                  size="icon-xs"
+                  aria-label={gt("New bot")}
+                  onClick={() => setCreating(true)}
+                />
+              }
+              label={gt("New bot")}
+            >
+              <PlusIcon aria-hidden className="size-3 stroke-2" />
+            </SharedTooltipTrigger>
           </span>
         ) : null}
       </div>
@@ -143,6 +134,13 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
           )}
         </ul>
       ) : null}
+      <div
+        aria-hidden
+        className={cn(
+          "mx-(--sidebar-row-content-inset) h-px bg-sidebar-border/75 dark:bg-sidebar-border",
+          hasVisibleRows ? "mt-2.5" : "mt-1.5",
+        )}
+      />
       {creating ? (
         <BotCreateDialog
           environmentId={createEnvironmentId}
@@ -219,9 +217,9 @@ function SidebarBotRow({
       className={cn(
         "group/bot relative flex items-center rounded-(--control-radius) transition-colors",
         isChatActive
-          ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+          ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border"
           : isSettingsActive
-            ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+            ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border"
             : "hover:bg-sidebar-row-hover",
       )}
     >
@@ -230,33 +228,33 @@ function SidebarBotRow({
         disabled={opening}
         aria-busy={opening || undefined}
         onClick={() => void openChat()}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) py-1.5 ps-(--sidebar-row-content-inset) pe-10 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-64 sm:pe-9"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) py-1 ps-(--sidebar-row-content-inset) pe-10 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-64 sm:pe-9"
       >
         <BotAvatar
           name={bot.name}
           avatar={bot.avatar}
           seed={bot.id}
           paused={!bot.enabled}
-          className="size-7 rounded-md"
+          className="size-6 rounded-md"
         />
         <span className="flex min-w-0 flex-1 flex-col">
           <span
             dir={textDirection(bot.name)}
             className={cn(
-              "block truncate text-sm leading-5 transition-colors",
-              bot.enabled || isChatActive || isSettingsActive ? "font-medium" : "font-normal",
+              "block truncate text-sm leading-4.5 transition-colors",
+              isChatActive || isSettingsActive ? "font-medium" : "font-normal",
               isChatActive || isSettingsActive
                 ? bot.enabled
                   ? "text-sidebar-foreground"
                   : "text-sidebar-foreground/80"
                 : bot.enabled
-                  ? "text-sidebar-foreground/85 group-hover/bot:text-sidebar-foreground group-has-focus-visible/bot:text-sidebar-foreground"
+                  ? "text-sidebar-foreground/75 group-hover/bot:text-sidebar-foreground group-has-focus-visible/bot:text-sidebar-foreground"
                   : "text-sidebar-foreground/65 group-hover/bot:text-sidebar-foreground/85 group-has-focus-visible/bot:text-sidebar-foreground/85",
             )}
           >
             {bot.name}
           </span>
-          <span className="block truncate text-xs leading-4 text-secondary-label">
+          <span className="block truncate text-2xs leading-3.5 text-secondary-label">
             <BotStatusLine bot={bot} environmentId={environmentId} />
           </span>
         </span>
@@ -269,10 +267,9 @@ function SidebarBotRow({
       >
         <SharedTooltipTrigger
           render={
-            <Button
+            <SidebarMenuButton
               size="icon-xs"
-              variant="ghost-muted"
-              data-pressed={isSettingsActive ? "" : undefined}
+              isActive={isSettingsActive}
               aria-label={gt("Configure {name}", { name: bot.name })}
               onClick={() => {
                 onNavigate();

@@ -457,7 +457,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
   return (
     <Button
       className={cn(
-        "size-[var(--workspace-titlebar-control-size)]! [-webkit-app-region:no-drag]",
+        "size-[var(--workspace-titlebar-control-size)]! [-webkit-app-region:no-drag] [--control-icon-color:var(--sidebar-icon-color)] hover:[--control-icon-color:var(--contrast-sidebar-foreground)]",
         className,
       )}
       data-sidebar="trigger"
@@ -770,7 +770,7 @@ function SidebarInput({ className, ...props }: Omit<InputProps, "unstyled" | "va
   return (
     <Input
       className={cn(
-        "[&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground",
+        "[&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:font-normal [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:placeholder:text-secondary-label",
         className,
       )}
       unstyled
@@ -808,7 +808,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 px-[var(--sidebar-content-inset)] pt-1 pb-[var(--sidebar-content-inset)]",
+        "flex flex-col gap-2 border-t border-sidebar-border/60 px-[var(--sidebar-content-inset)] pt-2 pb-[var(--sidebar-content-inset)] dark:border-sidebar-border",
         className,
       )}
       data-sidebar="footer"
@@ -827,7 +827,11 @@ function SidebarContent({
 }) {
   return (
     <>
-      {fixedHeader ? <div className="w-full shrink-0">{fixedHeader}</div> : null}
+      {fixedHeader ? (
+        <div className="relative z-[1] w-full shrink-0 [&>[data-sidebar=group]]:pt-1">
+          {fixedHeader}
+        </div>
+      ) : null}
       <ScrollArea
         hideScrollbars
         scrollFade
@@ -900,6 +904,10 @@ const sidebarMenuButtonVariants = cva(
         default:
           "h-8 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-1.5 text-sm",
         icon: "size-8 justify-center rounded-[var(--control-radius)] p-0",
+        "icon-sm":
+          "size-8 justify-center rounded-[var(--control-radius)] p-0 sm:size-7 [&>svg:not([class*='size-'])]:size-3.5",
+        "icon-xs":
+          "relative size-7 justify-center rounded-[var(--control-radius)] p-0 sm:size-6 [&>svg:not([class*='size-'])]:size-3.5 pointer-coarse:overflow-visible pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-1/2",
         lg: "h-12 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-2 text-sm group-data-[collapsible=icon]:p-0!",
         sm: "h-7 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-2 text-xs",
       },

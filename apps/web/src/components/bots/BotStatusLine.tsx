@@ -27,11 +27,12 @@ export function BotAvatar({
       aria-hidden
       className={cn(
         "inline-flex size-9 shrink-0 overflow-hidden rounded-lg ring-1 ring-inset ring-foreground/10",
-        paused && "opacity-50 saturate-50",
         className,
       )}
     >
-      <BotAvatarGlyph avatar={resolved} />
+      <span className={cn("inline-flex size-full", paused && "opacity-55 saturate-50")}>
+        <BotAvatarGlyph avatar={resolved} />
+      </span>
     </span>
   );
 }
