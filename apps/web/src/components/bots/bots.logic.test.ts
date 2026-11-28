@@ -7,6 +7,7 @@ import {
   botStatusLabel,
   botTriggers,
   isBotThreadWorking,
+  parseBotWakeMessage,
   sortBots,
 } from "./bots.logic";
 
@@ -64,5 +65,42 @@ describe("home thread", () => {
     );
     expect(isBotThreadWorking({ runtime: { status: "waiting" } })).toBe(true);
     expect(isBotThreadWorking({ runtime: { status: "idle" } })).toBe(false);
+  });
+
+  it("parses bot wake and kickoff prompts and leaves normal messages alone", () => {
+    const kickoff = [
+      "You are Ada, a bot in T3 Code. Your owner wrote who you are and what you do:",
+      "<persona>Watches CI</persona>",
+      "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
+      "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
+      "<notes></notes>",
+      "Woken by: its owner.",
+      "",
+      "---",
+      "",
+      "You were just created. Introduce yourself to your owner in plain words.",
+    ].join("\n");
+    expect(parseBotWakeMessage(kickoff)).toEqual({
+      botName: "Ada",
+      reason: "its owner",
+      prompt: "You were just created. Introduce yourself to your owner in plain words.",
+      isKickoff: true,
+    });
+    const scheduled = [
+      "You are Ada, a bot in T3 Code. Your owner wrote who you are and what you do:",
+      "<persona>Watches CI</persona>",
+      "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
+      "<notes>seen #1</notes>",
+      'Woken by: schedule "Morning".',
+      "---",
+      "Check failing builds.",
+    ].join("\n");
+    expect(parseBotWakeMessage(scheduled)).toEqual({
+      botName: "Ada",
+      reason: 'schedule "Morning"',
+      prompt: "Check failing builds.",
+      isKickoff: false,
+    });
+    expect(parseBotWakeMessage("Hello Ada!")).toBeNull();
   });
 });

@@ -119,7 +119,9 @@ it.effect("renders who the bot is, its notes and what woke it ahead of the promp
         "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
         "<notes>seen: #12</notes>",
         'Woken by: schedule "Morning".',
+        "",
         "---",
+        "",
         "Look at CI.",
       ].join("\n"),
     );

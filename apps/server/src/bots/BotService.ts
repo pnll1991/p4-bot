@@ -99,7 +99,9 @@ export function renderWakePrompt(
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
     `<notes>${fence(bot.notes, "notes")}</notes>`,
     `Woken by: ${reason}.`,
+    "",
     "---",
+    "",
     prompt,
   ].join("\n");
 }
