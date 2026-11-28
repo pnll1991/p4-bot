@@ -31,7 +31,7 @@ resolve_generated() {
   local file
   for file in $(git diff --name-only --diff-filter=U); do
     case "$file" in
-      apps/web/src/routeTree.gen.ts | apps/web/src/i18n/translations/*.json | apps/mobile/src/i18n/translations/*.json)
+      apps/web/src/routeTree.gen.ts | apps/web/src/i18n/translations/*.json | apps/mobile/src/i18n/translations/*.json | apps/server/src/provider/agentContextBudget.json)
         git checkout --ours -- "$file" && git add "$file" ;;
     esac
   done
@@ -68,11 +68,12 @@ for app in web mobile; do
   (cd "apps/$app" && vp run i18n:generate)
   node fork/i18n-overlay.mjs apply "$app"
 done
-vp fmt "${generated[@]}" >/dev/null
+node fork/update-agent-budget.mjs
+vp fmt "${generated[@]}" apps/server/src/provider/agentContextBudget.json >/dev/null
 
 if [ -n "$(git status --porcelain)" ]; then
   git add -A
-  git commit -q --no-verify -m "chore(fork): regenerate routes and translations for $(git rev-parse --short upstream/main)"
+  git commit -q --no-verify -m "chore(fork): regenerate routes, translations and agent budget for $(git rev-parse --short upstream/main)"
 fi
 
 echo "Running the checks..."
