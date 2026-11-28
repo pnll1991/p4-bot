@@ -40,7 +40,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { ScheduledRelativeLabel } from "../settings/ScheduledTasksSettings";
 import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
-import { Field } from "../settings/ScheduleTimeFields";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -50,7 +49,7 @@ import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
 import { botTriggers } from "./bots.logic";
-import { BotModelFields, useBotModelSelection } from "./BotModelFields";
+import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
 import { BotTriggerDialog } from "./BotTriggerDialog";
 
@@ -180,12 +179,18 @@ export function BotEditor({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <BotAvatar name={name} avatar={avatar} seed={bot.id} className="size-11" />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-medium">{bot.name}</h2>
-          <p className="truncate text-sm text-muted-foreground">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-5 pt-6 pb-12 sm:px-6">
+      <div className="flex flex-wrap items-center gap-3.5 border-b border-border/60 pb-5">
+        <BotAvatar
+          name={name}
+          avatar={avatar}
+          seed={bot.id}
+          paused={!bot.enabled}
+          className="size-11"
+        />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h2 className="truncate text-lg leading-snug font-semibold tracking-tight">{bot.name}</h2>
+          <p className="truncate text-xs text-muted-foreground tabular-nums">
             <BotStatusLine bot={bot} environmentId={environmentId} />
           </p>
         </div>
@@ -219,23 +224,23 @@ export function BotEditor({
         </div>
       </div>
 
-      <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-5">
-        <Field label={gt("Avatar")}>
+      <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-4">
+        <BotField label={gt("Avatar")}>
           <BotAvatarPicker
             value={avatar}
             disabled={busy || !canEdit}
             onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
           />
-        </Field>
-        <Field label={gt("Name")} htmlFor="bot-name">
+        </BotField>
+        <BotField label={gt("Name")} htmlFor="bot-name">
           <Input
             id="bot-name"
             maxLength={BOT_NAME_MAX_LENGTH}
             value={name}
             onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
           />
-        </Field>
-        <Field label={gt("Who it is and what it does")} htmlFor="bot-persona">
+        </BotField>
+        <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
           <Textarea
             id="bot-persona"
             className="max-h-72 overflow-y-auto"
@@ -245,8 +250,8 @@ export function BotEditor({
               setDraft((current) => ({ ...current, persona: event.target.value }))
             }
           />
-        </Field>
-        <Field label={gt("Notes")} htmlFor="bot-notes" hint={gt("the bot's own memory")}>
+        </BotField>
+        <BotField label={gt("Notes")} htmlFor="bot-notes">
           <Textarea
             id="bot-notes"
             className="max-h-72 overflow-y-auto"
@@ -255,7 +260,7 @@ export function BotEditor({
             value={notes}
             onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
           />
-        </Field>
+        </BotField>
         <BotModelFields
           environmentId={environmentId}
           selection={selection}
@@ -266,7 +271,7 @@ export function BotEditor({
           }
           onRuntimeModeChange={(next) => setDraft((current) => ({ ...current, runtimeMode: next }))}
         />
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-1">
           <Button size="sm" variant="outline" disabled={!dirty} onClick={() => setDraft({})}>
             <T>Discard changes</T>
           </Button>
@@ -298,10 +303,10 @@ function BotTriggers({
   );
   const triggers = botTriggers(tasks.data?.tasks, bot.id);
   return (
-    <section className="space-y-3">
+    <section className="space-y-3 border-t border-border/60 pt-6">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium">
+          <h3 className="text-sm font-semibold">
             <T>Triggers</T>
           </h3>
           <p className="text-xs text-muted-foreground">
@@ -324,11 +329,11 @@ function BotTriggers({
         </p>
       ) : null}
       {triggers.length === 0 && tasks.data !== null ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-sm text-muted-foreground">
           <T>No triggers yet. The bot only wakes when you open its chat.</T>
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/50 rounded-lg border border-border/60">
           {triggers.map((task) => (
             <BotTriggerRow
               key={task.id}
@@ -403,7 +408,7 @@ function BotTriggerRow({
     <li className="flex items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{task.title}</p>
-        <p className="truncate text-xs text-muted-foreground">
+        <p className="truncate text-xs text-muted-foreground tabular-nums">
           {scheduleLabel(
             task.schedule,
             timestampFormat,

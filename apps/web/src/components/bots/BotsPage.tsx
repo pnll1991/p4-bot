@@ -2,10 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId, type Bot } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { BotIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
+import { cn } from "../../lib/utils";
 import {
   useConnectedEnvironmentIds,
   useEnvironments,
@@ -71,16 +72,23 @@ export function BotsPage() {
   const selected =
     search.bot === undefined ? undefined : bots.data?.bots.find((bot) => bot.id === search.bot);
   const pin = environmentId === null ? {} : { env: environmentId };
+  const isEmptyList =
+    environmentId !== null &&
+    search.bot === undefined &&
+    bots.data !== null &&
+    bots.data.bots.length === 0;
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <WorkspacePageHeader electron={isElectron} className="border-b">
+        <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
           <WorkspaceBreadcrumb ariaLabel={gt("Bots breadcrumb")} className="flex-1">
             <WorkspaceBreadcrumbItem current={search.bot === undefined}>
               {search.bot === undefined ? (
                 <h1 className="truncate">
-                  <T>Bots</T>
+                  <WorkspaceBreadcrumbText>
+                    <T>Bots</T>
+                  </WorkspaceBreadcrumbText>
                 </h1>
               ) : (
                 <Link
@@ -132,16 +140,17 @@ export function BotsPage() {
               </SelectPopup>
             </Select>
           ) : null}
-          {environmentId !== null && search.bot === undefined ? (
+          {environmentId !== null && search.bot === undefined && !isEmptyList ? (
             <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
               <PlusIcon />
               <T>New bot</T>
             </Button>
           ) : null}
         </WorkspacePageHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="topbar-scroll-fade min-h-0 flex-1 overflow-y-auto">
           {environmentId === null ? (
             <BotsEmpty
+              title={turnedOff ? <T>Bots are turned off</T> : <T>No environment connected</T>}
               description={
                 turnedOff ? (
                   <T>Turn on Bots in Settings, under Labs, to use them on this server.</T>
@@ -157,6 +166,7 @@ export function BotsPage() {
           ) : search.bot !== undefined ? (
             selected === undefined ? (
               <BotsEmpty
+                title={<T>Bot not found</T>}
                 description={<T>This bot no longer exists.</T>}
                 action={
                   <Button size="sm" variant="outline" render={<Link to="/bots" search={pin} />}>
@@ -174,11 +184,18 @@ export function BotsPage() {
             )
           ) : bots.data.bots.length === 0 ? (
             <BotsEmpty
+              title={<T>No bots yet</T>}
               description={
                 <T>
                   A bot is a named assistant with its own chat and memory. Create one, then wake it
                   on a schedule or open its chat any time.
                 </T>
+              }
+              action={
+                <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
+                  <PlusIcon />
+                  <T>New bot</T>
+                </Button>
               }
             />
           ) : (
@@ -201,9 +218,11 @@ export function BotsPage() {
 }
 
 function BotsEmpty({
+  title,
   description,
   action,
 }: {
+  readonly title: React.ReactNode;
   readonly description: React.ReactNode;
   readonly action?: React.ReactNode;
 }) {
@@ -213,9 +232,7 @@ function BotsEmpty({
         <EmptyMedia variant="icon">
           <BotIcon />
         </EmptyMedia>
-        <EmptyTitle>
-          <T>No bots yet</T>
-        </EmptyTitle>
+        <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       {action}
@@ -231,24 +248,45 @@ function BotList({
   readonly bots: ReadonlyArray<Bot>;
 }) {
   return (
-    <ul className="mx-auto w-full max-w-3xl divide-y px-4 py-4 sm:px-6">
-      {bots.map((bot) => (
-        <li key={bot.id}>
-          <Link
-            to="/bots"
-            search={{ env: environmentId, bot: bot.id }}
-            className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <BotAvatar name={bot.name} avatar={bot.avatar} seed={bot.id} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{bot.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">
+    <div className="mx-auto w-full max-w-3xl px-5 pt-6 pb-12 sm:px-6">
+      <ul className="divide-y divide-border/50">
+        {bots.map((bot) => (
+          <li key={bot.id}>
+            <Link
+              to="/bots"
+              search={{ env: environmentId, bot: bot.id }}
+              className="flex items-center gap-3.5 rounded-md px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <BotAvatar
+                name={bot.name}
+                avatar={bot.avatar}
+                seed={bot.id}
+                paused={!bot.enabled}
+                className="size-8 rounded-md"
+              />
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    "block truncate text-sm leading-snug font-medium",
+                    !bot.enabled && "text-muted-foreground",
+                  )}
+                >
+                  {bot.name}
+                </span>
+                {bot.persona ? (
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    {bot.persona}
+                  </span>
+                ) : null}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 <BotStatusLine bot={bot} environmentId={environmentId} />
               </span>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

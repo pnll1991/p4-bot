@@ -7,6 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useGT, useMessages } from "gt-react";
+import type { ReactNode } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
@@ -16,9 +17,32 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
-import { Field } from "../settings/ScheduleTimeFields";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+
+/** Quiet form field label tier so entered values read stronger than field names. */
+export function BotField({
+  label,
+  htmlFor,
+  children,
+}: {
+  readonly label: string;
+  readonly htmlFor?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      {htmlFor === undefined ? (
+        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+      ) : (
+        <label htmlFor={htmlFor} className="block text-xs font-medium text-muted-foreground">
+          {label}
+        </label>
+      )}
+      {children}
+    </div>
+  );
+}
 
 /**
  * The model the bot runs with, falling back to the environment's default until one is picked.
@@ -69,8 +93,8 @@ export function BotModelFields({
     model,
   );
   return (
-    <>
-      <Field label={gt("Model")}>
+    <div className="grid gap-4 sm:grid-cols-[1fr_minmax(12rem,14rem)]">
+      <BotField label={gt("Model")}>
         <div className="flex flex-wrap items-center gap-1.5">
           <ProviderModelPicker
             environmentId={environmentId}
@@ -103,8 +127,8 @@ export function BotModelFields({
             />
           ) : null}
         </div>
-      </Field>
-      <Field label={gt("Permissions")} htmlFor="bot-runtime-mode">
+      </BotField>
+      <BotField label={gt("Permissions")} htmlFor="bot-runtime-mode">
         <Select
           value={runtimeMode}
           disabled={disabled}
@@ -126,7 +150,7 @@ export function BotModelFields({
             ))}
           </SelectPopup>
         </Select>
-      </Field>
-    </>
+      </BotField>
+    </div>
   );
 }
