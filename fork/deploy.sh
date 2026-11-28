@@ -22,7 +22,11 @@ if [ "$data" = "$HOME/.t3" ]; then
 fi
 
 if [ -e "$app/.git" ] && [ "$(git -C "$app" rev-parse HEAD)" = "$rev" ] &&
-  [ -f "$app/apps/server/dist/bin.mjs" ] && systemctl --user -q is-active t3-bots.service; then
+  [ -f "$app/apps/server/dist/bin.mjs" ] &&
+  [ -f "$app/apps/desktop/dist-electron/main.cjs" ] &&
+  [ -x "$HOME/.local/bin/t3code-bots" ] &&
+  [ -f "$HOME/.local/share/applications/t3code.desktop" ] &&
+  systemctl --user -q is-active t3-bots.service; then
   echo "t3-bots already runs $(git -C "$app" log -1 --format=%h) at http://localhost:$port."
   exit 0
 fi
@@ -37,11 +41,60 @@ fi
 
 echo "Building $(git -C "$app" log -1 --format='%h %s')..."
 if command -v pnpm >/dev/null 2>&1 || [ -x "$HOME/.local/share/vite-plus/bin/vp" ]; then
-  (cd "$app" && vp i && vp run --filter t3 build)
+  (cd "$app" && vp i && vp run --filter @t3tools/desktop build && node apps/desktop/scripts/ensure-electron-runtime.mjs)
 else
-  (cd "$app" && npx --yes pnpm@12.14.0 install --frozen-lockfile && PATH="$app/node_modules/.bin:$PATH" vp run --filter t3 build)
+  (cd "$app" && npx --yes pnpm@12.14.0 install --frozen-lockfile && PATH="$app/node_modules/.bin:$PATH" vp run --filter @t3tools/desktop build && node apps/desktop/scripts/ensure-electron-runtime.mjs)
 fi
-mkdir -p "$data" "$(dirname "$unit")"
+mkdir -p "$data" "$(dirname "$unit")" "$HOME/.local/bin" "$HOME/.local/share/applications"
+
+node_bin="$(command -v node)"
+launcher="$HOME/.local/bin/t3code-bots"
+cat > "$launcher" <<LAUNCHER
+#!/usr/bin/env bash
+# Launches the fork's native Electron Desktop app (with Bots) against your real ~/.t3 data.
+# Official pacman/AUR updates to /opt/t3code-bin never overwrite this launcher or ~/.local/share/applications/t3code.desktop.
+set -euo pipefail
+export PATH="$PATH"
+export T3CODE_HOME="\${T3CODE_HOME:-\$HOME/.t3}"
+unset ELECTRON_RUN_AS_NODE
+
+# Guard against colliding with an already-running official /opt/t3code-bin instance on ~/.t3.
+if [ "\$T3CODE_HOME" = "\$HOME/.t3" ]; then
+  pid="\$(ss -H -ltnp 'sport = :3773' 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -n1 || true)"
+  if [ -n "\$pid" ] && [ "\$(readlink -f "/proc/\$pid/exe" 2>/dev/null || true)" = "/opt/t3code-bin/t3code" ]; then
+    msg="Close the official T3 Code window first, then open T3 Code again to launch the Bots build."
+    command -v notify-send >/dev/null 2>&1 && notify-send -a "T3 Code" "T3 Code (Bots)" "\$msg" || true
+    echo "\$msg" >&2
+    exit 1
+  fi
+fi
+
+# One-time safety backup of statev2.sqlite before the first Bots launch against ~/.t3.
+db="\$T3CODE_HOME/userdata/statev2.sqlite"
+bak="\$T3CODE_HOME/userdata/statev2.sqlite.pre-bots.bak"
+if [ -f "\$db" ] && [ ! -f "\$bak" ]; then
+  cp -p "\$db" "\$bak"
+fi
+
+cd "$app/apps/desktop"
+exec "$node_bin" scripts/start-electron.mjs "\$@"
+LAUNCHER
+chmod +x "$launcher"
+
+cat > "$HOME/.local/share/applications/t3code.desktop" <<DESKTOP
+[Desktop Entry]
+Name=T3 Code
+Comment=Desktop control surface for local coding agents (with Bots)
+Exec=$launcher %U
+TryExec=$launcher
+Terminal=false
+Type=Application
+Icon=t3code
+StartupWMClass=com.t3tools.T3Code
+Categories=Development;
+MimeType=x-scheme-handler/t3code;
+DESKTOP
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 
 # Agents (claude, codex, ...) are found through PATH, so the service keeps this shell's PATH.
 cat > "$unit" <<UNIT

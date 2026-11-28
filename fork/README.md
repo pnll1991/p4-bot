@@ -10,11 +10,13 @@ only exists here, so upstream never conflicts with it.
 fork/deploy.sh
 ```
 
-Installs the fork as its own app beside the official T3 Code, which keeps working and updating as
-usual: a separate checkout at `~/.local/share/t3-bots/app`, data in `~/.t3-bots` (never `~/.t3`),
-served as the `t3-bots` user service on http://localhost:3790. It prints a one-time sign-in link.
-Projects and threads there are separate from the official app's. A foreground `serve` never
-self-updates, so an official release cannot replace it. `fork/deploy.sh <revision>` rolls back.
+Installs the fork as both a native Electron desktop launcher (`~/.local/bin/t3code-bots`, overriding
+the user's `T3 Code` desktop entry at `~/.local/share/applications/t3code.desktop` against your real
+`~/.t3` data, safe from AUR/pacman updates to `/opt/t3code-bin`) and a standalone background server
+(`t3-bots` user service on http://localhost:3790 with isolated data in `~/.t3-bots`). Code lives in
+a separate checkout at `~/.local/share/t3-bots/app`. Unpackaged Electron and foreground `serve` never
+self-update, so official releases cannot replace them. `fork/deploy.sh <revision>` rolls back, and
+`rm ~/.local/share/applications/t3code.desktop` returns your desktop launcher to the official app.
 
 It also enables the `t3-bots-update` timer: every Monday `fork/auto-update.sh` syncs, redeploys
 only if every check passes, pushes the branch, and sends a desktop notification either way (log in
