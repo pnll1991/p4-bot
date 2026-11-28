@@ -86,4 +86,4 @@ if ! curl -fsS -o /dev/null "http://localhost:$port/"; then
 fi
 echo "T3 Code with bots is running at http://localhost:$port (data: $data)."
 echo "Open this one-time link to sign in a browser:"
-(cd "$app/apps/server" && node dist/bin.mjs pair --base-dir "$data" --label "t3-bots")
+(cd "$app/apps/server" && node dist/bin.mjs pair --base-dir "$data" --label "t3-bots" --ttl 1h)
