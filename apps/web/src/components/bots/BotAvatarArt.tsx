@@ -74,22 +74,21 @@ function AvatarArtwork({ avatar }: { readonly avatar: BotAvatarId }) {
       return (
         <>
           <rect width="32" height="32" fill="#17162a" />
-          <ellipse
-            cx="16"
-            cy="16.5"
-            rx="12.4"
-            ry="5"
+          <path
+            d="M3.6 16.5A12.4 5 0 0 1 28.4 16.5"
             transform="rotate(-24 16 16.5)"
             fill="none"
             stroke="#5cc8f5"
             strokeWidth="2.1"
+            strokeLinecap="round"
           />
           <circle cx="16" cy="16" r="8.8" fill="#3e396e" stroke="#a5b4fc" strokeWidth="1.2" />
           <rect x="9.8" y="12.6" width="12.4" height="6.6" rx="3.3" fill="#100e20" />
           <rect x="12.2" y="14.6" width="2.5" height="2.7" rx="1.2" fill="#7dd3fc" />
           <rect x="17.3" y="14.6" width="2.5" height="2.7" rx="1.2" fill="#7dd3fc" />
           <path
-            d="M5.4 21.2c3.5 1 11.4-1.5 21.2-9.4"
+            d="M28.4 16.5A12.4 5 0 0 1 3.6 16.5"
+            transform="rotate(-24 16 16.5)"
             fill="none"
             stroke="#7dd3fc"
             strokeWidth="2.1"
@@ -214,9 +213,10 @@ function AvatarArtwork({ avatar }: { readonly avatar: BotAvatarId }) {
         <>
           <rect width="32" height="32" fill="#142538" />
           <circle cx="16" cy="16.8" r="9" fill="#e2c25b" />
-          <circle cx="12.2" cy="14.8" r="1.75" fill="#172030" />
-          <circle cx="19.8" cy="14.8" r="1.75" fill="#172030" />
-          <ellipse cx="16" cy="20.4" rx="4.9" ry="2.7" fill="#de8243" />
+          <rect x="9.2" y="11.8" width="13.6" height="5.4" rx="2.7" fill="#172030" />
+          <circle cx="12.6" cy="14.5" r="1.55" fill="#fde68a" />
+          <circle cx="19.4" cy="14.5" r="1.55" fill="#fde68a" />
+          <ellipse cx="16" cy="20.6" rx="4.9" ry="2.6" fill="#de8243" />
         </>
       );
     case "alien":
@@ -284,7 +284,7 @@ export function BotAvatarPicker({
       <div
         role="radiogroup"
         aria-label={gt("Bot avatar")}
-        className="grid w-fit grid-cols-6 gap-1.5 @[36rem]:grid-cols-12"
+        className="grid w-fit grid-cols-6 gap-1.5 @[32rem]:grid-cols-12"
       >
         {BOT_AVATAR_IDS.map((avatarId) => {
           const selected = avatarId === value;
@@ -302,15 +302,15 @@ export function BotAvatarPicker({
                   disabled={disabled}
                   onClick={() => onChange(avatarId)}
                   className={cn(
-                    "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                    "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                     selected
-                      ? "bg-accent ring-2 ring-inset ring-foreground/55"
-                      : "opacity-75 hover:bg-accent/60 hover:opacity-100",
+                      ? "bg-accent ring-2 ring-inset ring-foreground/75"
+                      : "hover:bg-accent/60",
                   )}
                 />
               }
             >
-              <span className="inline-flex size-8 overflow-hidden rounded-md ring-1 ring-inset ring-foreground/10">
+              <span className="inline-flex size-7 overflow-hidden rounded-sm ring-1 ring-inset ring-foreground/10">
                 <BotAvatarGlyph avatar={avatarId} />
               </span>
             </SharedTooltipTrigger>

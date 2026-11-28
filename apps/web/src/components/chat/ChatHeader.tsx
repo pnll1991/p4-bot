@@ -277,14 +277,8 @@ export const ChatHeader = memo(function ChatHeader({
               <Link
                 to="/bots"
                 search={{ env: activeThreadEnvironmentId }}
-                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="inline-flex min-w-0 max-w-full items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <BotAvatar
-                  name={botForThread.name}
-                  avatar={botForThread.avatar}
-                  seed={botForThread.id}
-                  className="size-4 rounded-sm"
-                />
                 <WorkspaceBreadcrumbText>
                   <T>Bots</T>
                 </WorkspaceBreadcrumbText>
@@ -392,11 +386,23 @@ export const ChatHeader = memo(function ChatHeader({
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className={cn(
+                    "group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    botForThread ? "gap-1.5" : "gap-1",
+                  )}
                 />
               }
               label={activeThreadTitle}
             >
+              {botForThread ? (
+                <BotAvatar
+                  name={botForThread.name}
+                  avatar={botForThread.avatar}
+                  seed={botForThread.id}
+                  paused={!botForThread.enabled}
+                  className="size-4 rounded-sm"
+                />
+              ) : null}
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
