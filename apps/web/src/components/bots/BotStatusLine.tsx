@@ -12,18 +12,24 @@ export function BotAvatar({
   name,
   avatar,
   seed,
+  paused = false,
   className,
 }: {
   readonly name: string;
   readonly avatar?: BotAvatarId | null | undefined;
   readonly seed?: string | undefined;
+  readonly paused?: boolean;
   readonly className?: string;
 }) {
   const resolved = resolveBotAvatar(avatar, seed ?? name);
   return (
     <span
       aria-hidden
-      className={cn("inline-flex size-9 shrink-0 overflow-hidden rounded-lg", className)}
+      className={cn(
+        "inline-flex size-9 shrink-0 overflow-hidden rounded-lg ring-1 ring-inset ring-foreground/10",
+        paused && "opacity-55",
+        className,
+      )}
     >
       <BotAvatarGlyph avatar={resolved} />
     </span>
@@ -46,7 +52,7 @@ export function BotStatusLine({
   );
   const status = botStatus(bot, isBotThreadWorking(thread));
   return (
-    <span className={cn(status.kind === "working" && "text-info-foreground")}>
+    <span className={cn("tabular-nums", status.kind === "working" && "text-info-foreground")}>
       {botStatusLabel(status, Date.parse(`${nowMinute}:00.000Z`), messages)}
     </span>
   );

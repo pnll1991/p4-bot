@@ -21,7 +21,6 @@ import { useRef, useState } from "react";
 import { useServerConfigs } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { Field } from "../settings/ScheduleTimeFields";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -37,7 +36,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker } from "./BotAvatarArt";
-import { BotModelFields, useBotModelSelection } from "./BotModelFields";
+import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 
 export function BotCreateDialog({
   environmentId,
@@ -116,20 +115,21 @@ export function BotCreateDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
-          <fieldset disabled={saving} className="min-w-0 space-y-5">
-            <Field label={gt("Avatar")}>
-              <BotAvatarPicker value={avatar} disabled={saving} onChange={setAvatar} />
-            </Field>
-            <Field label={gt("Name")} htmlFor="bot-name">
+          <fieldset disabled={saving} className="min-w-0 space-y-4">
+            <BotField label={gt("Name")} htmlFor="bot-name">
               <Input
                 id="bot-name"
+                autoFocus
                 maxLength={BOT_NAME_MAX_LENGTH}
                 placeholder={gt("e.g. Release watcher")}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
-            </Field>
-            <Field label={gt("Who it is and what it does")} htmlFor="bot-persona">
+            </BotField>
+            <BotField label={gt("Avatar")}>
+              <BotAvatarPicker value={avatar} disabled={saving} onChange={setAvatar} />
+            </BotField>
+            <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
               <Textarea
                 id="bot-persona"
                 className="max-h-64 overflow-y-auto"
@@ -140,7 +140,7 @@ export function BotCreateDialog({
                 value={persona}
                 onChange={(event) => setPersona(event.target.value)}
               />
-            </Field>
+            </BotField>
             <BotModelFields
               environmentId={environmentId}
               selection={selection}

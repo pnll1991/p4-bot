@@ -19,18 +19,18 @@ export const BOT_AVATAR_META: Record<
   BotAvatarId,
   { readonly emoji: string; readonly label: string }
 > = {
-  mouse: { emoji: "🐭", label: "Mousebot" },
-  raccoon: { emoji: "🦝", label: "Rakazo" },
-  grok: { emoji: "🪐", label: "Grokbot" },
-  cat: { emoji: "🐱", label: "Catbot" },
-  owl: { emoji: "🦉", label: "Owlbot" },
-  fox: { emoji: "🦊", label: "Foxbot" },
-  octo: { emoji: "🐙", label: "Octobot" },
-  ghost: { emoji: "👻", label: "Ghostbot" },
-  bear: { emoji: "🐻", label: "Bearbot" },
-  frog: { emoji: "🐸", label: "Frogbot" },
-  duck: { emoji: "🦆", label: "Duckbot" },
-  alien: { emoji: "👾", label: "Alienbot" },
+  mouse: { emoji: "🐭", label: "Mouse" },
+  raccoon: { emoji: "🦝", label: "Raccoon" },
+  grok: { emoji: "🪐", label: "Orbit" },
+  cat: { emoji: "🐱", label: "Cat" },
+  owl: { emoji: "🦉", label: "Owl" },
+  fox: { emoji: "🦊", label: "Fox" },
+  octo: { emoji: "🐙", label: "Octopus" },
+  ghost: { emoji: "👻", label: "Ghost" },
+  bear: { emoji: "🐻", label: "Bear" },
+  frog: { emoji: "🐸", label: "Frog" },
+  duck: { emoji: "🦆", label: "Duck" },
+  alien: { emoji: "👾", label: "Alien" },
 };
 /* oxlint-enable t3code/no-untranslated-copy */
 
