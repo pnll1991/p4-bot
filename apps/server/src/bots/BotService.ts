@@ -33,6 +33,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import { ensureBotSchema } from "./BotSchema.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
@@ -201,6 +202,7 @@ export const layer = Layer.effect(
   BotService,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    yield* ensureBotSchema;
     const random = yield* SecureRandom.SecureRandom;
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -362,9 +364,13 @@ export const layer = Layer.effect(
             if (botIds.length === 0) return;
             yield* sql`
               DELETE FROM scheduled_task_webhook_deliveries
-              WHERE task_id IN (SELECT task_id FROM scheduled_tasks WHERE bot_id IN ${sql.in(botIds)})
+              WHERE task_id IN (SELECT scheduled_task_id FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)})
             `;
-            yield* sql`DELETE FROM scheduled_tasks WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`
+              DELETE FROM scheduled_tasks
+              WHERE task_id IN (SELECT scheduled_task_id FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)})
+            `;
+            yield* sql`DELETE FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )

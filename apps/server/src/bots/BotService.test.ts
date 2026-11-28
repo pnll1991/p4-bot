@@ -16,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { migrationManifest, runMigrations } from "../persistence/Migrations.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -23,6 +24,7 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { ensureBotSchema } from "./BotSchema.ts";
 import * as BotService from "./BotService.ts";
 
 const projectId = ProjectId.make("project:bots");
@@ -280,12 +282,17 @@ it.effect("deleting a bot, or its project, deletes its triggers too", () =>
       assert.equal(task.modelSelection.model, "gpt-5.4");
 
       yield* bots.delete({ id: first.id });
-      const remaining = yield* sql<{ bot_id: string | null }>`SELECT bot_id FROM scheduled_tasks`;
-      assert.deepEqual(remaining.map((row) => row.bot_id).sort(), [null, second.id].sort());
+      const links = yield* sql<{ bot_id: string }>`SELECT bot_id FROM bot_triggers`;
+      assert.deepEqual(
+        links.map((row) => row.bot_id),
+        [second.id],
+      );
+      assert.lengthOf((yield* tasks.list()).tasks, 2);
       assert.lengthOf((yield* bots.list()).bots, 1);
 
       yield* bots.deleteForProject(ProjectId.make("project:two"));
       assert.lengthOf((yield* bots.list()).bots, 0);
+      assert.lengthOf(yield* sql`SELECT * FROM bot_triggers`, 0);
       assert.lengthOf((yield* tasks.list()).tasks, 1);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
@@ -346,5 +353,21 @@ it.effect("deleting the home thread through task cleanup unbinds the bot", () =>
       yield* tasks.deleteForThread(threadId);
       assert.isNull((yield* bots.find(bot.id))?.threadId);
     }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("bot tables live outside the upstream migration chain and bootstrap is idempotent", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    assert.isFalse(migrationManifest.some(([, name]) => /bot/i.test(name)));
+    yield* ensureBotSchema;
+    yield* ensureBotSchema;
+    const columns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
+    assert.isFalse(columns.some((column) => column.name === "bot_id"));
+    assert.lengthOf(yield* sql`SELECT * FROM bot_schema_version`, 1);
+    // Upstream migrations still run cleanly on a database that already has the bot tables.
+    assert.deepStrictEqual(yield* runMigrations(), []);
+    const links = yield* sql`SELECT name FROM sqlite_master WHERE name = 'bot_triggers'`;
+    assert.lengthOf(links, 1);
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
