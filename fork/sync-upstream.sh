@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Brings the latest T3 Code into this fork: rebases the fork's commits onto upstream/main,
+# regenerates the files that always conflict, and runs the checks. Safe to rerun; on any
+# failure the branch is left where it was (backup branch: <branch>-before-sync).
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo"
+[ -f "$HOME/.config/vite-plus/env" ] && . "$HOME/.config/vite-plus/env"
+
+branch="$(git rev-parse --abbrev-ref HEAD)"
+backup="$branch-before-sync"
+generated=(
+  apps/web/src/routeTree.gen.ts
+  'apps/web/src/i18n/translations/*.json'
+  'apps/mobile/src/i18n/translations/*.json'
+)
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Commit or stash your changes first." >&2
+  exit 1
+fi
+
+git config rerere.enabled true
+git config rerere.autoupdate true
+git fetch upstream main
+already=false
+git merge-base --is-ancestor upstream/main HEAD && already=true
+# Generated files are rebuilt below, so during the rebase they always take upstream's version.
+resolve_generated() {
+  local file
+  for file in $(git diff --name-only --diff-filter=U); do
+    case "$file" in
+      apps/web/src/routeTree.gen.ts | apps/web/src/i18n/translations/*.json | apps/mobile/src/i18n/translations/*.json)
+        git checkout --ours -- "$file" && git add "$file" ;;
+    esac
+  done
+}
+
+rebasing() { [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; }
+
+if [ "$already" = false ]; then
+  git branch -f "$backup" HEAD
+  git rebase upstream/main || true
+fi
+while rebasing; do
+  resolve_generated
+  if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+    echo
+    echo "These files conflict with T3 Code's changes and need a person (or an agent):" >&2
+    git diff --name-only --diff-filter=U >&2
+    echo "Resolve them, 'git add' them and run 'git rebase --continue', then run this script again." >&2
+    echo "To give up: git rebase --abort   (the branch returns to $backup)" >&2
+    exit 1
+  fi
+  # A commit that only touched generated files is empty after taking upstream's version.
+  if git diff --cached --quiet; then
+    git rebase --skip || true
+  else
+    GIT_EDITOR=true git rebase --continue || true
+  fi
+done
+
+vp i
+
+node fork/regenerate-routes.mjs "$repo/apps/web"
+for app in web mobile; do
+  (cd "apps/$app" && vp run i18n:generate)
+  node fork/i18n-overlay.mjs apply "$app"
+done
+vp fmt "${generated[@]}" >/dev/null
+
+if [ -n "$(git status --porcelain)" ]; then
+  git add -A
+  git commit -q --no-verify -m "chore(fork): regenerate routes and translations for $(git rev-parse --short upstream/main)"
+fi
+
+echo "Running the checks..."
+if ! vp run check:changed; then
+  echo "The fork no longer passes its checks on top of the new T3 Code." >&2
+  echo "Fix it here, or go back with: git reset --hard $backup" >&2
+  exit 1
+fi
+echo "Up to date with T3 Code $(git rev-parse --short upstream/main) and passing. Before this sync: $backup."

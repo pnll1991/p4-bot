@@ -50,6 +50,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ensureBotSchema } from "../bots/BotSchema.ts";
 import * as BotService from "../bots/BotService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -504,6 +505,8 @@ export const layer = Layer.effect(
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
     // Bot triggers wake their bot through it; without it they fail and everything else runs.
     const bots = yield* Effect.serviceOption(BotService.BotService);
+    // This service may start without BotService; the link table must exist for the reads below.
+    yield* ensureBotSchema;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     // A folder that is not a Git repository, Scratch included, cannot hold a worktree.
     // Checked at fire time too: rows saved before this fallback, or whose folder has
@@ -582,7 +585,7 @@ export const layer = Layer.effect(
         run_count,
         webhook_token,
         webhook_secret,
-        bot_id
+        (SELECT bot_id FROM bot_triggers WHERE scheduled_task_id = scheduled_tasks.task_id) AS bot_id
       FROM scheduled_tasks
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
@@ -625,7 +628,7 @@ export const layer = Layer.effect(
         run_count,
         webhook_token,
         webhook_secret,
-        bot_id
+        (SELECT bot_id FROM bot_triggers WHERE scheduled_task_id = scheduled_tasks.task_id) AS bot_id
       FROM scheduled_tasks
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
@@ -705,8 +708,7 @@ export const layer = Layer.effect(
           last_run_error,
           run_count,
           webhook_token,
-          webhook_secret,
-          bot_id
+          webhook_secret
         )
         SELECT
           ${task.id},
@@ -731,8 +733,7 @@ export const layer = Layer.effect(
           ${task.lastRunError},
           ${task.runCount},
           ${webhook.token},
-          ${webhook.secret},
-          ${task.botId ?? null}
+          ${webhook.secret}
         WHERE ${requireExisting ? 0 : 1} = 1
            OR EXISTS (SELECT 1 FROM scheduled_tasks WHERE task_id = ${task.id})
         ON CONFLICT (task_id)
@@ -754,7 +755,6 @@ export const layer = Layer.effect(
           model_selection_json = excluded.model_selection_json,
           runtime_mode = excluded.runtime_mode,
           interaction_mode = excluded.interaction_mode,
-          bot_id = excluded.bot_id,
           updated_at = excluded.updated_at,
           -- Keep a next_run_at that a finishing run moved during this save, unless
           -- another edit changed the schedule or enabled state meanwhile.
@@ -795,6 +795,7 @@ export const layer = Layer.effect(
         .withTransaction(
           sql`DELETE FROM scheduled_task_webhook_deliveries WHERE task_id = ${id}`.pipe(
             Effect.andThen(sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`),
+            Effect.andThen(sql`DELETE FROM bot_triggers WHERE scheduled_task_id = ${id}`),
           ),
         )
         .pipe(
@@ -1717,6 +1718,18 @@ export const layer = Layer.effect(
         runCount: existingTask?.runCount ?? 0,
         ...(bot === null ? {} : { botId: bot.id }),
       };
+      // The bot link lives in the bots' own table, never on scheduled_tasks. Written first so the
+      // scheduler never sees a bot trigger as a plain task; a link left by a failed save is swept.
+      if (bot !== null) {
+        yield* sql`
+          INSERT INTO bot_triggers (scheduled_task_id, bot_id) VALUES (${id}, ${bot.id})
+          ON CONFLICT (scheduled_task_id) DO UPDATE SET bot_id = excluded.bot_id
+        `.pipe(
+          Effect.mapError((cause) =>
+            taskError("Could not link the schedule task to its bot.", { taskId: id, cause }),
+          ),
+        );
+      }
       yield* saveTask(
         task,
         input.requireExisting === true,
