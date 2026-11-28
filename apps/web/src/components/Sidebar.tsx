@@ -3153,7 +3153,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ref={sidebarContentRef}
         className="min-h-full"
         fixedHeader={
-          <SidebarGroup className="z-[1]">
+          <SidebarGroup>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={
@@ -3554,6 +3554,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
+          {!isSearchingThreads &&
+          !hasProjectFolders &&
+          visibleDraftSessionCount === 0 &&
+          pinnedThreads.length + activeThreads.length === 0 &&
+          scopedProjectGroups.length === 0 &&
+          dragState === null &&
+          workingThreads.length + snoozedThreads.length + settledCount > 0 ? (
+            <p className="select-none px-2 py-8 text-center text-xs text-sidebar-muted-foreground/65">
+              <T>No active threads</T>
+            </p>
+          ) : null}
           {!isSearchingThreads ? (
             <DndContext
               sensors={dndSensors}
@@ -3810,7 +3821,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="working-shelf-header"
                               marker="working-header"
-                              className="mt-auto"
+                              className="mt-auto pt-2"
                               label={gt("Working", { $context: "sidebar section" })}
                               count={workingThreads.length}
                               toggle={{
@@ -3825,7 +3836,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
-                              className={cn(workingThreads.length === 0 && "mt-auto")}
+                              className={cn(workingThreads.length === 0 && "mt-auto pt-2")}
                               label={gt("Snoozed", { $context: "sidebar section" })}
                               count={snoozedThreads.length}
                               toggle={{
@@ -3841,7 +3852,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(
-                                workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
+                                workingThreads.length + snoozedThreads.length === 0 &&
+                                  "mt-auto pt-2",
                               )}
                               label={gt("Settled", { $context: "sidebar section" })}
                               count={settledCount}

@@ -76,7 +76,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       )}
     >
       {backdropVariant ? <SidebarStageBackdrop variant={backdropVariant} /> : null}
-      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)+1px-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
+      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
           variant={backdropVariant ? "media-navigation" : "ghost"}
           className="relative top-auto translate-y-0"
@@ -151,17 +151,24 @@ function HistoryNavigationButton({
   return (
     <SharedTooltipTrigger
       render={
-        <Button
-          aria-label={label}
-          className={cn(
-            "[-webkit-app-region:no-drag]",
-            onBackdrop && "relative top-auto translate-y-0",
-          )}
-          disabled={!enabled}
-          onClick={() => navigateHistory(direction)}
-          size="icon-sm"
-          variant={onBackdrop ? "media-navigation" : "ghost"}
-        />
+        onBackdrop ? (
+          <Button
+            aria-label={label}
+            className="relative top-auto translate-y-0 [-webkit-app-region:no-drag]"
+            disabled={!enabled}
+            onClick={() => navigateHistory(direction)}
+            size="icon-sm"
+            variant="media-navigation"
+          />
+        ) : (
+          <SidebarMenuButton
+            aria-label={label}
+            className="[-webkit-app-region:no-drag]"
+            disabled={!enabled}
+            onClick={() => navigateHistory(direction)}
+            size="icon-sm"
+          />
+        )
       }
       label={
         <>

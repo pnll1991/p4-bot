@@ -55,7 +55,7 @@ export function SidebarSectionPlaceholder(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="relative mx-0.5 -mb-px h-0"
+      className="relative -mb-px h-0"
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
         props.marker === "settled-placeholder" && props.showHint && props.isDropTarget
@@ -85,10 +85,10 @@ export function SidebarDragBoundary(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="pointer-events-none relative mx-0.5 -mb-px h-0"
+      className="pointer-events-none relative -mb-px h-0"
     >
       {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+        <div className="sidebar-drag-boundary-label absolute inset-x-(--sidebar-row-content-inset) top-1 flex h-4 items-center gap-2">
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
@@ -130,7 +130,7 @@ export function SidebarSectionHeader(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn("relative min-h-8", props.className)}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={`shelf:${shelf}`}
@@ -138,9 +138,20 @@ export function SidebarSectionHeader(props: {
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={
+          <span className="text-2xs font-normal tabular-nums text-secondary-label transition-colors group-hover/section-header:text-sidebar-foreground group-focus-visible/section-header:text-sidebar-foreground">
+            {props.count}
+          </span>
+        }
       >
-        {props.label}
+        {shelf === "working" && props.count > 0 ? (
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info" />
+            <span className="truncate">{props.label}</span>
+          </span>
+        ) : (
+          props.label
+        )}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
   );

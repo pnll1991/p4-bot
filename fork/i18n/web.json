@@ -112,7 +112,8 @@
       " ",
       "or from the sidebar. While off, bots do not wake."
     ],
-    "c127014abd879420": "beta bot assistant persona memory notes wake schedule chat"
+    "c127014abd879420": "beta bot assistant persona memory notes wake schedule chat",
+    "2b9bc0c6a51dc3e9": "No active threads"
   },
   "de": {
     "fc623897d8181c09": "Bots öffnen",
@@ -227,7 +228,8 @@
       " ",
       "oder in der Seitenleiste. Wenn deaktiviert, wachen Bots nicht auf."
     ],
-    "c127014abd879420": "beta bot assistent persona gedächtnis notizen aufwecken zeitplan chat"
+    "c127014abd879420": "beta bot assistent persona gedächtnis notizen aufwecken zeitplan chat",
+    "2b9bc0c6a51dc3e9": "Keine aktiven Threads"
   },
   "es": {
     "fc623897d8181c09": "Abrir bots",
@@ -342,7 +344,8 @@
       " ",
       "o desde la barra lateral. Mientras esté desactivado, los bots no se activan."
     ],
-    "c127014abd879420": "beta bot asistente persona memoria notas activar programación chat"
+    "c127014abd879420": "beta bot asistente persona memoria notas activar programación chat",
+    "2b9bc0c6a51dc3e9": "No hay hilos activos"
   },
   "fr": {
     "fc623897d8181c09": "Ouvrir les bots",
@@ -457,7 +460,8 @@
       " ",
       "ou depuis la barre latérale. Tant que l’option est désactivée, les bots ne se réveillent pas."
     ],
-    "c127014abd879420": "bêta bot assistant persona mémoire notes réveil planification discussion"
+    "c127014abd879420": "bêta bot assistant persona mémoire notes réveil planification discussion",
+    "2b9bc0c6a51dc3e9": "Aucun fil actif"
   },
   "ja": {
     "fc623897d8181c09": "ボットを開く",
@@ -570,7 +574,8 @@
       },
       "またはサイドバーから管理できます。オフの間、ボットは起動しません。"
     ],
-    "c127014abd879420": "ベータ ボット bot アシスタント ペルソナ メモリ ノート 起動 スケジュール チャット"
+    "c127014abd879420": "ベータ ボット bot アシスタント ペルソナ メモリ ノート 起動 スケジュール チャット",
+    "2b9bc0c6a51dc3e9": "アクティブなスレッドはありません"
   },
   "ko": {
     "fc623897d8181c09": "봇 열기",
@@ -685,7 +690,8 @@
       " ",
       "또는 사이드바에서 관리하세요. 꺼져 있는 동안에는 봇이 깨어나지 않습니다."
     ],
-    "c127014abd879420": "베타 봇 bot 어시스턴트 페르소나 메모리 노트 깨우기 일정 채팅"
+    "c127014abd879420": "베타 봇 bot 어시스턴트 페르소나 메모리 노트 깨우기 일정 채팅",
+    "2b9bc0c6a51dc3e9": "활성 스레드가 없습니다"
   },
   "pl": {
     "fc623897d8181c09": "Otwórz boty",
@@ -800,7 +806,8 @@
       " ",
       "lub z paska bocznego. Gdy opcja jest wyłączona, boty się nie budzą."
     ],
-    "c127014abd879420": "beta bot boty asystent persona pamięć notatki wybudzanie harmonogram czat"
+    "c127014abd879420": "beta bot boty asystent persona pamięć notatki wybudzanie harmonogram czat",
+    "2b9bc0c6a51dc3e9": "Brak aktywnych wątków"
   },
   "pt-BR": {
     "fc623897d8181c09": "Abrir bots",
@@ -915,7 +922,8 @@
       " ",
       "ou pela barra lateral. Enquanto estiver desativado, os bots não acordam."
     ],
-    "c127014abd879420": "beta bot assistente persona memória notas acordar agendamento chat"
+    "c127014abd879420": "beta bot assistente persona memória notas acordar agendamento chat",
+    "2b9bc0c6a51dc3e9": "Nenhum tópico ativo"
   },
   "ru": {
     "fc623897d8181c09": "Открыть ботов",
@@ -1030,7 +1038,8 @@
       " ",
       "или с боковой панели. Пока функция выключена, боты не запускаются."
     ],
-    "c127014abd879420": "бета бот боты ассистент персона память заметки пробуждение расписание чат"
+    "c127014abd879420": "бета бот боты ассистент персона память заметки пробуждение расписание чат",
+    "2b9bc0c6a51dc3e9": "Нет активных веток"
   },
   "sv": {
     "fc623897d8181c09": "Öppna botar",
@@ -1145,7 +1154,8 @@
       " ",
       "eller från sidofältet. När det är avstängt vaknar inga botar."
     ],
-    "c127014abd879420": "beta bot botar assistent persona minne anteckningar väcka schema chatt"
+    "c127014abd879420": "beta bot botar assistent persona minne anteckningar väcka schema chatt",
+    "2b9bc0c6a51dc3e9": "Inga aktiva trådar"
   },
   "zh": {
     "fc623897d8181c09": "打开机器人",
@@ -1258,6 +1268,7 @@
       },
       "或侧边栏中管理。关闭时机器人不会被唤醒。"
     ],
-    "c127014abd879420": "测试版 beta 机器人 bot 助手 人设 记忆 笔记 唤醒 定时 对话"
+    "c127014abd879420": "测试版 beta 机器人 bot 助手 人设 记忆 笔记 唤醒 定时 对话",
+    "2b9bc0c6a51dc3e9": "没有活跃线程"
   }
 }
