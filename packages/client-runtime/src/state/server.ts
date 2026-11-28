@@ -2106,6 +2106,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:wake",
       tag: WS_METHODS.botsWake,
     }),
+    testBotMcpServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:test-mcp",
+      tag: WS_METHODS.botsTestMcpServer,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,

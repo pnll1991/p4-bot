@@ -134,6 +134,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsSetEnabled]: "bots",
   [WS_METHODS.botsDelete]: "bots",
   [WS_METHODS.botsWake]: "bots",
+  [WS_METHODS.botsTestMcpServer]: "bots",
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.agentFeedbackAnswerRequest]: "agentFeedback",
   [WS_METHODS.guestShareCreate]: "guest-share",

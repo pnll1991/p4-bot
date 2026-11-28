@@ -44,7 +44,7 @@ import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { reportBotFailure } from "./botActions";
 
-/** Adds or edits a schedule that wakes the bot. Webhook triggers are managed from Scheduled tasks. */
+/** Adds or edits a schedule or webhook that wakes the bot. */
 export function BotTriggerDialog({
   environmentId,
   bot,
@@ -133,7 +133,9 @@ export function BotTriggerDialog({
         <DialogHeader>
           <DialogTitle>{task === null ? gt("New trigger") : gt("Edit trigger")}</DialogTitle>
           <DialogDescription>
-            <T>Wake the bot on a schedule with a message telling it what to do.</T>
+            <T>
+              Wake the bot on a schedule or incoming webhook with a message telling it what to do.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -169,7 +171,14 @@ export function BotTriggerDialog({
                   value={[draft.scheduleMode]}
                   onValueChange={(values) => {
                     const mode = values[0] as ScheduleMode | undefined;
-                    if (mode !== "fixed" && mode !== "once" && mode !== "interval") return;
+                    if (
+                      mode !== "fixed" &&
+                      mode !== "once" &&
+                      mode !== "interval" &&
+                      mode !== "webhook"
+                    ) {
+                      return;
+                    }
                     setDraft((current) => {
                       const suggested =
                         mode === "once" && !current.runAt
@@ -199,13 +208,25 @@ export function BotTriggerDialog({
                   <Toggle value="interval">
                     <T>Every interval</T>
                   </Toggle>
+                  <Toggle value="webhook">
+                    <T>Webhook</T>
+                  </Toggle>
                 </ToggleGroup>
               </div>
-              <ScheduleTimeFields
-                draft={draft}
-                setDraft={setDraft}
-                timeZoneLabel={scheduleTimeZoneLabel(timeZone)}
-              />
+              {draft.scheduleMode === "webhook" ? (
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    Saving creates a webhook URL you can copy into GitHub, Linear, or Composio. Use{" "}
+                    {"{{body}}"} or {"{{body.path}}"} in the message to pass payload fields.
+                  </T>
+                </p>
+              ) : (
+                <ScheduleTimeFields
+                  draft={draft}
+                  setDraft={setDraft}
+                  timeZoneLabel={scheduleTimeZoneLabel(timeZone)}
+                />
+              )}
             </div>
           </fieldset>
         </DialogPanel>
