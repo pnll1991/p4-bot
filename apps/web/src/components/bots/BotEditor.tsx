@@ -189,7 +189,9 @@ export function BotEditor({
           className="size-11"
         />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 className="truncate text-lg leading-snug font-semibold tracking-tight">{bot.name}</h2>
+          <h2 className="truncate text-lg leading-snug font-semibold tracking-tight">
+            {name.trim() || bot.name}
+          </h2>
           <p className="truncate text-xs text-muted-foreground tabular-nums">
             <BotStatusLine bot={bot} environmentId={environmentId} />
           </p>
@@ -225,19 +227,19 @@ export function BotEditor({
       </div>
 
       <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-4">
-        <BotField label={gt("Avatar")}>
-          <BotAvatarPicker
-            value={avatar}
-            disabled={busy || !canEdit}
-            onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
-          />
-        </BotField>
         <BotField label={gt("Name")} htmlFor="bot-name">
           <Input
             id="bot-name"
             maxLength={BOT_NAME_MAX_LENGTH}
             value={name}
             onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+          />
+        </BotField>
+        <BotField label={gt("Avatar")}>
+          <BotAvatarPicker
+            value={avatar}
+            disabled={busy || !canEdit}
+            onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
           />
         </BotField>
         <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
@@ -271,14 +273,21 @@ export function BotEditor({
           }
           onRuntimeModeChange={(next) => setDraft((current) => ({ ...current, runtimeMode: next }))}
         />
-        <div className="flex justify-end gap-2 pt-1">
-          <Button size="sm" variant="outline" disabled={!dirty} onClick={() => setDraft({})}>
-            <T>Discard changes</T>
-          </Button>
-          <Button size="sm" disabled={!dirty || busy} onClick={() => void save()}>
-            <T>Save changes</T>
-          </Button>
-        </div>
+        {dirty || busy ? (
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!dirty || busy}
+              onClick={() => setDraft({})}
+            >
+              <T>Discard changes</T>
+            </Button>
+            <Button size="sm" disabled={!dirty || busy} onClick={() => void save()}>
+              <T>Save changes</T>
+            </Button>
+          </div>
+        ) : null}
       </fieldset>
 
       <BotTriggers environmentId={environmentId} bot={bot} canEdit={canEdit} />
@@ -329,7 +338,7 @@ function BotTriggers({
         </p>
       ) : null}
       {triggers.length === 0 && tasks.data !== null ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
           <T>No triggers yet. The bot only wakes when you open its chat.</T>
         </p>
       ) : (

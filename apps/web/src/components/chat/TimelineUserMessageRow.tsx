@@ -371,8 +371,9 @@ function BotWakeMessageRow({
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
+  const label = wake.isKickoff ? gt("Started chat") : gt("Bot");
   const summary = wake.isKickoff
-    ? gt("Started chat")
+    ? ""
     : wake.reason !== "its owner"
       ? wake.reason
       : (wake.prompt.split(/\r?\n/, 1)[0] ?? "");
@@ -391,7 +392,7 @@ function BotWakeMessageRow({
         <MessageAuthorHeading>{gt("Bot")}</MessageAuthorHeading>
         <FoldedMessageHeader
           icon={BotIcon}
-          label={gt("Bot")}
+          label={label}
           fitLabel
           summary={summary}
           expanded={expanded}
@@ -545,7 +546,9 @@ export function FoldedMessageHeader(props: {
         {props.label}
       </span>
       {/* Mentioned macOS paths can be NFD; compose them like the chips in the body. */}
-      <span className="min-w-0 flex-1 truncate">{props.summary.normalize("NFC")}</span>
+      {props.summary ? (
+        <span className="min-w-0 flex-1 truncate">{props.summary.normalize("NFC")}</span>
+      ) : null}
       <ChevronDownIcon
         className={cn(
           "size-3.5 shrink-0 text-muted-foreground transition-transform",

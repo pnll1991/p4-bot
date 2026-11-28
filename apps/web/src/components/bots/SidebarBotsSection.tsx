@@ -16,7 +16,7 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { buildThreadRouteParams, isThreadRoutePathname } from "../../threadRoutes";
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
@@ -69,7 +69,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
     <SidebarGroup>
       <div className="border-b border-sidebar-border/50 pb-2">
         <div className="flex items-center">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 pl-0.5">
             <CollapsibleSectionHeader
               expanded={expanded}
               onClick={() => setExpanded((current) => !current)}
@@ -182,7 +182,8 @@ function SidebarBotRow({
   const wakeBot = useAtomCommand(serverEnvironment.wakeBot, { label: "bot open chat" });
   const isChatActive = useLocation({
     select: (location) =>
-      bot.threadId !== null && location.pathname === `/${environmentId}/${bot.threadId}`,
+      bot.threadId !== null &&
+      isThreadRoutePathname(location.pathname, scopeThreadRef(environmentId, bot.threadId)),
   });
   const isSettingsActive = useLocation({
     select: (location) => {
@@ -224,7 +225,9 @@ function SidebarBotRow({
         "group/bot relative flex items-center rounded-md transition-colors",
         isChatActive
           ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-          : "hover:bg-sidebar-row-hover",
+          : isSettingsActive
+            ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+            : "hover:bg-sidebar-row-hover",
       )}
     >
       <button

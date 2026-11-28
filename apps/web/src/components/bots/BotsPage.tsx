@@ -249,13 +249,13 @@ function BotList({
 }) {
   return (
     <div className="mx-auto w-full max-w-3xl px-5 pt-6 pb-12 sm:px-6">
-      <ul className="divide-y divide-border/50">
+      <ul className="flex flex-col gap-0.5">
         {bots.map((bot) => (
           <li key={bot.id}>
             <Link
               to="/bots"
               search={{ env: environmentId, bot: bot.id }}
-              className="flex items-center gap-3.5 rounded-md px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="-mx-2.5 flex items-center gap-3.5 rounded-lg px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <BotAvatar
                 name={bot.name}
@@ -282,7 +282,7 @@ function BotList({
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 <BotStatusLine bot={bot} environmentId={environmentId} />
               </span>
-              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
             </Link>
           </li>
         ))}
