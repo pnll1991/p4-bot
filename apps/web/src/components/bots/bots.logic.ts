@@ -49,11 +49,6 @@ export function botTriggers(
   return (tasks ?? []).filter((task) => task.botId === botId);
 }
 
-export function botInitial(name: string): string {
-  const first = Array.from(name.trim())[0];
-  return first === undefined ? "?" : first.toLocaleUpperCase();
-}
-
 /** Active bots first, then by name. */
 export function sortBots(bots: ReadonlyArray<Bot>): ReadonlyArray<Bot> {
   return bots.toSorted(

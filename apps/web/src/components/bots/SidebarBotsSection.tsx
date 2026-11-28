@@ -239,7 +239,12 @@ function SidebarBotRow({
         onClick={() => void openChat()}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 pr-7 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
       >
-        <BotAvatar name={bot.name} className={cn("size-6 text-xs", !bot.enabled && "opacity-55")} />
+        <BotAvatar
+          name={bot.name}
+          avatar={bot.avatar}
+          seed={bot.id}
+          className={cn("size-6 rounded-md", !bot.enabled && "opacity-55")}
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-medium text-sidebar-foreground">
             {bot.name}

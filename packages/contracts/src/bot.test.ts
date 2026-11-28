@@ -24,5 +24,7 @@ describe("BotUpsertInput", () => {
     expect(() => decodeUpsert({ ...input, name: "   " })).toThrow();
     expect(() => decodeUpsert({ ...input, notes: "x".repeat(BOT_NOTES_MAX_LENGTH + 1) })).toThrow();
     expect(decodeUpsert({ ...input, notes: "x".repeat(BOT_NOTES_MAX_LENGTH) })).toBeDefined();
+    expect(decodeUpsert({ ...input, avatar: "raccoon" }).avatar).toBe("raccoon");
+    expect(() => decodeUpsert({ ...input, avatar: "unknown-mascot" })).toThrow();
   });
 });

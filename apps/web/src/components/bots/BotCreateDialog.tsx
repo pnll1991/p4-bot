@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  BOT_AVATAR_IDS,
   BOT_NAME_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
   clampManagedRuntimeMode,
   DEFAULT_RUNTIME_MODE,
   type Bot,
+  type BotAvatarId,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -34,6 +36,7 @@ import {
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
+import { BotAvatarPicker } from "./BotAvatarArt";
 import { BotModelFields, useBotModelSelection } from "./BotModelFields";
 
 export function BotCreateDialog({
@@ -50,6 +53,9 @@ export function BotCreateDialog({
   const pending = useRef(false);
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
+  const [avatar, setAvatar] = useState<BotAvatarId>(
+    () => BOT_AVATAR_IDS[Math.floor(Math.random() * BOT_AVATAR_IDS.length)] ?? "mouse",
+  );
   const [picked, setPicked] = useState<ModelSelection | null>(null);
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(DEFAULT_RUNTIME_MODE);
   const selection = useBotModelSelection(environmentId, picked);
@@ -70,6 +76,7 @@ export function BotCreateDialog({
       input: {
         name: name.trim(),
         persona: persona.trim(),
+        avatar,
         modelSelection: selection,
         runtimeMode: clampManagedRuntimeMode(managedPolicy, runtimeMode) ?? runtimeMode,
         interactionMode: "default",
@@ -110,6 +117,9 @@ export function BotCreateDialog({
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-5">
+            <Field label={gt("Avatar")}>
+              <BotAvatarPicker value={avatar} disabled={saving} onChange={setAvatar} />
+            </Field>
             <Field label={gt("Name")} htmlFor="bot-name">
               <Input
                 id="bot-name"

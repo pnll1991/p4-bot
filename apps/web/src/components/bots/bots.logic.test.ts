@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Bot, ScheduledTask } from "@t3tools/contracts";
 
 import {
-  botInitial,
   botStatus,
   botStatusLabel,
   botTriggers,
@@ -44,15 +43,13 @@ describe("bot lists", () => {
     expect(botTriggers(undefined, "bot-1" as Bot["id"])).toEqual([]);
   });
 
-  it("sorts active bots first, then by name, and takes a safe initial", () => {
+  it("sorts active bots first, then by name", () => {
     const sorted = sortBots([
       bot({ id: "1" as Bot["id"], name: "Zed" }),
       bot({ id: "2" as Bot["id"], name: "Amy", enabled: false }),
       bot({ id: "3" as Bot["id"], name: "Bob" }),
     ]);
     expect(sorted.map((entry) => entry.name)).toEqual(["Bob", "Zed", "Amy"]);
-    expect(botInitial("  élan")).toBe("É");
-    expect(botInitial("   ")).toBe("?");
   });
 });
 
