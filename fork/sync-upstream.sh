@@ -7,6 +7,19 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 [ -f "$HOME/.config/vite-plus/env" ] && . "$HOME/.config/vite-plus/env"
+command -v vp >/dev/null 2>&1 || PATH="$repo/node_modules/.bin:$PATH"
+export PATH
+
+if ! git config user.name >/dev/null 2>&1; then
+  GIT_AUTHOR_NAME="$(git log -1 --format='%an')"
+  GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
+  export GIT_AUTHOR_NAME GIT_COMMITTER_NAME
+fi
+if ! git config user.email >/dev/null 2>&1; then
+  GIT_AUTHOR_EMAIL="$(git log -1 --format='%ae')"
+  GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+  export GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL
+fi
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
 backup="$branch-before-sync"
@@ -61,7 +74,11 @@ while rebasing; do
   fi
 done
 
-vp i
+if command -v pnpm >/dev/null 2>&1 || [ -x "$HOME/.local/share/vite-plus/bin/vp" ]; then
+  vp i
+else
+  npx --yes pnpm@12.14.0 install --frozen-lockfile
+fi
 
 node fork/regenerate-routes.mjs "$repo/apps/web"
 for app in web mobile; do
