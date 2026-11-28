@@ -10,12 +10,12 @@ import type {
   EnvironmentId,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { CheckIcon, PlugIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, PlugIcon } from "lucide-react";
 import { useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import {
   Dialog,
   DialogClose,
@@ -31,6 +31,8 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { BotField } from "./BotModelFields";
 
 const COMPOSIO_DEFAULT_URL = "https://connect.composio.dev/mcp";
+const COMPOSIO_API_KEYS_URL = "https://dashboard.composio.dev/~/settings";
+const COMPOSIO_CONNECT_URL = "https://connect.composio.dev";
 
 interface BotMcpDialogProps {
   readonly environmentId: EnvironmentId;
@@ -223,10 +225,26 @@ export function BotMcpDialog({
               {kind === "composio" ? (
                 <p className="text-xs text-muted-foreground">
                   <T>
-                    Paste a Consumer key (ck_... from connect.composio.dev) or a Project API key
-                    (ak_... from dashboard.composio.dev). Project keys open a Tool Router session
-                    automatically.
-                  </T>
+                    Paste a Consumer key (ck_...) or Project API key (ak_...). Project keys open a
+                    Tool Router session automatically.
+                  </T>{" "}
+                  <InlineButton
+                    render={
+                      <a href={COMPOSIO_API_KEYS_URL} target="_blank" rel="noreferrer noopener" />
+                    }
+                  >
+                    <T>Get API key</T>
+                    <ExternalLinkIcon aria-hidden className="size-3" />
+                  </InlineButton>{" "}
+                  ·{" "}
+                  <InlineButton
+                    render={
+                      <a href={COMPOSIO_CONNECT_URL} target="_blank" rel="noreferrer noopener" />
+                    }
+                  >
+                    <T>Composio Connect</T>
+                    <ExternalLinkIcon aria-hidden className="size-3" />
+                  </InlineButton>
                 </p>
               ) : null}
             </BotField>
