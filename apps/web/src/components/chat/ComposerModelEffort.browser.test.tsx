@@ -10,7 +10,11 @@ import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
-import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
+import {
+  ComposerEffortColumn,
+  ComposerTraitsFooter,
+  describeComposerEffort,
+} from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
@@ -145,4 +149,47 @@ it("focuses a reasoning level by its first letter without selecting it", async (
   await expect
     .element(screen.getByRole("radio", { name: "High" }))
     .toHaveAttribute("aria-checked", "true");
+});
+
+it("shows speed controls in ComposerTraitsFooter only when supported", async () => {
+  const fastModels: ReadonlyArray<ServerProviderModel> = [
+    {
+      slug: "fast-model",
+      name: "Fast model",
+      isCustom: false,
+      capabilities: createModelCapabilities({
+        optionDescriptors: [
+          { id: "fastMode", label: "Fast mode", type: "boolean", currentValue: false },
+        ],
+      }),
+    },
+  ];
+  function FooterHarness() {
+    const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
+    return (
+      <>
+        <div data-testid="empty-footer">
+          <ComposerTraitsFooter traits={traitsInput(options, (next) => setOptions(next ?? []))} />
+        </div>
+        <div data-testid="fast-footer">
+          <ComposerTraitsFooter
+            traits={{
+              provider: ProviderDriverKind.make("claudeAgent"),
+              instanceId: ProviderInstanceId.make("claude"),
+              models: fastModels,
+              model: "fast-model",
+              modelOptions: options,
+              onModelOptionsChange: (next) => setOptions(next ?? []),
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+  await using screen = await render(<FooterHarness />, { router: false });
+  expect(screen.getByTestId("empty-footer").element().childElementCount).toBe(0);
+  const fastButton = screen.getByTestId("fast-footer").getByRole("radio", { name: "Fast" });
+  await expect.element(fastButton).toHaveAttribute("aria-checked", "false");
+  await userEvent.click(fastButton);
+  await expect.element(fastButton).toHaveAttribute("aria-checked", "true");
 });
