@@ -7,6 +7,7 @@ import {
   callRemoteMcpTool,
   clearComposioSessionCacheForTests,
   createComposioAppConnectLink,
+  deleteComposioConnectedAccount,
   listComposioConnectedApps,
   listRemoteMcpTools,
   resolveMcpAuthHeader,
@@ -352,6 +353,44 @@ describe("BotMcpClient", () => {
         composioApiBaseUrl: baseUrl,
       });
       expect(consumerListed).toEqual({ supported: false, apps: [] });
+    }),
+  );
+
+  it.effect("disconnects a Composio connected account via DELETE", () =>
+    Effect.gen(function* () {
+      const deletedIds: Array<string> = [];
+      const baseUrl = yield* Effect.promise(
+        () =>
+          new Promise<string>((resolve) => {
+            const server = NodeHttp.createServer((req, res) => {
+              expect(req.headers["x-api-key"]).toBe("ak_project_1");
+              if (req.method === "DELETE" && req.url?.startsWith("/api/v3/connected_accounts/")) {
+                const id = decodeURIComponent(req.url.slice("/api/v3/connected_accounts/".length));
+                deletedIds.push(id);
+                res.writeHead(200, { "Content-Type": "application/json" });
+                res.end(JSON.stringify({ deleted: true }));
+                return;
+              }
+              res.writeHead(404);
+              res.end();
+            });
+            servers.push(server);
+            server.listen(0, "127.0.0.1", () => {
+              const addr = server.address();
+              if (addr && typeof addr === "object") {
+                resolve(`http://127.0.0.1:${addr.port}`);
+              }
+            });
+          }),
+      );
+
+      const result = yield* deleteComposioConnectedAccount({
+        token: "ak_project_1",
+        connectedAccountId: "ca_gmail_1",
+        composioApiBaseUrl: baseUrl,
+      });
+      expect(result).toEqual({ connectedAccountId: "ca_gmail_1" });
+      expect(deletedIds).toEqual(["ca_gmail_1"]);
     }),
   );
 });

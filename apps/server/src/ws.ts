@@ -2530,8 +2530,11 @@ export const layerWsRpc = (
         [WS_METHODS.botsSetComposioConfig]: (input) => bots.setComposioConfig(input),
         [WS_METHODS.botsListComposioApps]: () => bots.listComposioApps(),
         [WS_METHODS.botsConnectComposioApp]: (input) => bots.connectComposioApp(input),
+        [WS_METHODS.botsDisconnectComposioApp]: (input) => bots.disconnectComposioApp(input),
         [WS_METHODS.botsSetTelegramChannel]: (input) => bots.setTelegramChannel(input),
         [WS_METHODS.botsTestTelegramChannel]: (input) => bots.testTelegramChannel(input),
+        [WS_METHODS.botsSetOutboundWebhook]: (input) => bots.setOutboundWebhook(input),
+        [WS_METHODS.botsTestOutboundWebhook]: (input) => bots.testOutboundWebhook(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

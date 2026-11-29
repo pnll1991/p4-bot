@@ -9,15 +9,21 @@ import {
   type BotConnectComposioAppResult,
   type BotDeleteInput,
   type BotDeleteResult,
+  type BotDisconnectComposioAppInput,
+  type BotDisconnectComposioAppResult,
   type BotListComposioAppsResult,
   type BotListResult,
   type BotMcpServerKind,
   type BotMutationResult,
+  type BotOutboundWebhookFormat,
   type BotSetComposioConfigInput,
   type BotSetEnabledInput,
+  type BotSetOutboundWebhookInput,
   type BotSetTelegramChannelInput,
   type BotTestMcpServerInput,
   type BotTestMcpServerResult,
+  type BotTestOutboundWebhookInput,
+  type BotTestOutboundWebhookResult,
   type BotTestTelegramChannelInput,
   type BotTestTelegramChannelResult,
   type BotUpsertInput,
@@ -48,6 +54,7 @@ import {
   COMPOSIO_DEFAULT_MCP_URL,
   callRemoteMcpTool,
   createComposioAppConnectLink,
+  deleteComposioConnectedAccount,
   listComposioConnectedApps,
   listRemoteMcpTools,
   supportsComposioAppManagement,
@@ -55,6 +62,11 @@ import {
   type RemoteMcpCallResult,
   type RemoteMcpTool,
 } from "./BotMcpClient.ts";
+import {
+  extractWebhookHostLabel,
+  sendBotOutboundWebhook,
+  validateOutboundWebhookUrl,
+} from "./BotOutboundWebhookClient.ts";
 import { ensureBotSchema } from "./BotSchema.ts";
 import { telegramGetMe, telegramSendMessage } from "./BotTelegramClient.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -132,6 +144,15 @@ export interface BotTelegramChannelRow {
   readonly enabled: number;
   readonly notify_on_wakes: number;
   readonly last_update_id: number;
+  readonly updated_at: string;
+}
+
+export interface BotOutboundWebhookRow {
+  readonly bot_id: string;
+  readonly url: string;
+  readonly format: BotOutboundWebhookFormat;
+  readonly enabled: number;
+  readonly notify_on_wakes: number;
   readonly updated_at: string;
 }
 
@@ -239,6 +260,10 @@ export class BotService extends Context.Service<
     readonly connectComposioApp: (
       input: BotConnectComposioAppInput,
     ) => Effect.Effect<BotConnectComposioAppResult, BotError>;
+    /** Disconnects a Composio connected account under the shared Project API key. */
+    readonly disconnectComposioApp: (
+      input: BotDisconnectComposioAppInput,
+    ) => Effect.Effect<BotDisconnectComposioAppResult, BotError>;
     /** Configures or removes the 2-way Telegram channel for a bot. */
     readonly setTelegramChannel: (
       input: BotSetTelegramChannelInput,
@@ -247,6 +272,18 @@ export class BotService extends Context.Service<
     readonly testTelegramChannel: (
       input: BotTestTelegramChannelInput,
     ) => Effect.Effect<BotTestTelegramChannelResult, BotError>;
+    /** Configures or removes the outbound Slack / Discord / JSON webhook for a bot. */
+    readonly setOutboundWebhook: (
+      input: BotSetOutboundWebhookInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Sends a test payload to the bot's outbound webhook URL. */
+    readonly testOutboundWebhook: (
+      input: BotTestOutboundWebhookInput,
+    ) => Effect.Effect<BotTestOutboundWebhookResult, BotError>;
+    /** Internal runtime read of one bot's outbound webhook including its server-side URL. */
+    readonly getOutboundWebhookSecret: (
+      botId: BotId,
+    ) => Effect.Effect<BotOutboundWebhookRow | null, BotError>;
     /** Internal runtime read for the Telegram bridge. */
     readonly listActiveTelegramChannels: () => Effect.Effect<
       ReadonlyArray<BotTelegramChannelRow>,
@@ -305,6 +342,7 @@ const decodeRow = Effect.fnUntraced(
     row: BotRow,
     mcpRows: ReadonlyArray<BotMcpServerRow>,
     telegramRow: BotTelegramChannelRow | undefined,
+    outboundWebhookRow: BotOutboundWebhookRow | undefined,
   ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
@@ -333,6 +371,20 @@ const decodeRow = Effect.fnUntraced(
             ...(telegramRow.chat_label ? { chatLabel: telegramRow.chat_label } : {}),
             notifyOnWakes: telegramRow.notify_on_wakes === 1,
           };
+    const hostLabel =
+      outboundWebhookRow === undefined
+        ? undefined
+        : extractWebhookHostLabel(outboundWebhookRow.url);
+    const outboundWebhook =
+      outboundWebhookRow === undefined
+        ? undefined
+        : {
+            enabled: outboundWebhookRow.enabled === 1,
+            format: outboundWebhookRow.format,
+            hasUrl: outboundWebhookRow.url.trim().length > 0,
+            ...(hostLabel === undefined ? {} : { hostLabel }),
+            notifyOnWakes: outboundWebhookRow.notify_on_wakes === 1,
+          };
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -343,6 +395,7 @@ const decodeRow = Effect.fnUntraced(
       ...(row.composio_enabled === 1 ? { composioEnabled: true } : {}),
       ...(composioToolkits.length === 0 ? {} : { composioToolkits }),
       ...(telegram === undefined ? {} : { telegram }),
+      ...(outboundWebhook === undefined ? {} : { outboundWebhook }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -430,6 +483,19 @@ export const layer = Layer.effect(
       return byBot;
     });
 
+    const loadOutboundWebhookRowsForBots = Effect.fn("BotService.loadOutboundWebhookRowsForBots")(
+      function* (botIds: ReadonlyArray<string>) {
+        const byBot = new Map<string, BotOutboundWebhookRow>();
+        if (botIds.length === 0) return byBot;
+        const rows = yield* sql<BotOutboundWebhookRow>`
+          SELECT * FROM bot_outbound_webhooks
+          WHERE bot_id IN ${sql.in(botIds)}
+        `.pipe(NodeSqliteClient.readOnly);
+        for (const row of rows) byBot.set(row.bot_id, row);
+        return byBot;
+      },
+    );
+
     const loadComposioConfigRow = Effect.fn("BotService.loadComposioConfigRow")(function* () {
       const rows = yield* sql<BotComposioConfigRow>`
         SELECT * FROM bot_composio_config WHERE singleton_id = 1
@@ -460,12 +526,21 @@ export const layer = Layer.effect(
       const telegramByBot = yield* loadTelegramRowsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load Telegram channels.", { cause })),
       );
+      const webhookByBot = yield* loadOutboundWebhookRowsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load outbound webhooks.", { cause })),
+      );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
       );
       const bots = yield* Effect.forEach(
         rows,
-        (row) => decodeRow(row, mcpByBot.get(row.bot_id) ?? [], telegramByBot.get(row.bot_id)),
+        (row) =>
+          decodeRow(
+            row,
+            mcpByBot.get(row.bot_id) ?? [],
+            telegramByBot.get(row.bot_id),
+            webhookByBot.get(row.bot_id),
+          ),
         { concurrency: 1 },
       );
       return { bots, composio: toPublicComposioConfig(composioRow) };
@@ -487,7 +562,17 @@ export const layer = Layer.effect(
           botError("Could not load Telegram channel.", { botId: id, cause }),
         ),
       );
-      return yield* decodeRow(rows[0], mcpByBot.get(id) ?? [], telegramByBot.get(id));
+      const webhookByBot = yield* loadOutboundWebhookRowsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load outbound webhook.", { botId: id, cause }),
+        ),
+      );
+      return yield* decodeRow(
+        rows[0],
+        mcpByBot.get(id) ?? [],
+        telegramByBot.get(id),
+        webhookByBot.get(id),
+      );
     });
 
     const findByThread: BotService["Service"]["findByThread"] = Effect.fn(
@@ -505,7 +590,15 @@ export const layer = Layer.effect(
       const telegramByBot = yield* loadTelegramRowsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load Telegram channel.", { cause })),
       );
-      return yield* decodeRow(rows[0], mcpByBot.get(botId) ?? [], telegramByBot.get(botId));
+      const webhookByBot = yield* loadOutboundWebhookRowsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load outbound webhook.", { cause })),
+      );
+      return yield* decodeRow(
+        rows[0],
+        mcpByBot.get(botId) ?? [],
+        telegramByBot.get(botId),
+        webhookByBot.get(botId),
+      );
     });
 
     const load = Effect.fn("BotService.load")(function* (id: BotId) {
@@ -686,6 +779,7 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_mcp_servers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_outbound_webhooks WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -988,6 +1082,113 @@ export const layer = Layer.effect(
         authHeaderName: config.auth_header_name,
         toolkit: input.toolkit,
       }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
+    });
+
+    const disconnectComposioApp: BotService["Service"]["disconnectComposioApp"] = Effect.fn(
+      "BotService.disconnectComposioApp",
+    )(function* (input) {
+      const config = yield* loadComposioConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
+      if (!config?.api_key?.trim()) {
+        return yield* botError("Configure your Composio API key first.");
+      }
+      return yield* deleteComposioConnectedAccount({
+        token: config.api_key,
+        authHeaderName: config.auth_header_name,
+        connectedAccountId: input.connectedAccountId,
+      }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
+    });
+
+    const getOutboundWebhookSecret: BotService["Service"]["getOutboundWebhookSecret"] = Effect.fn(
+      "BotService.getOutboundWebhookSecret",
+    )(function* (botId) {
+      const rows = yield* sql<BotOutboundWebhookRow>`
+        SELECT * FROM bot_outbound_webhooks WHERE bot_id = ${botId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not load outbound webhook.", { botId, cause })),
+      );
+      return rows[0] ?? null;
+    });
+
+    const setOutboundWebhook: BotService["Service"]["setOutboundWebhook"] = Effect.fn(
+      "BotService.setOutboundWebhook",
+    )(function* (input) {
+      yield* load(input.botId);
+      const existing = yield* getOutboundWebhookSecret(input.botId);
+
+      // Clearing url removes the outbound webhook cleanly from this bot.
+      if (input.url === null || (input.url !== undefined && input.url.trim() === "")) {
+        yield* sql`DELETE FROM bot_outbound_webhooks WHERE bot_id = ${input.botId}`.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not remove outbound webhook.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      }
+
+      const nextUrl = input.url?.trim() || existing?.url?.trim() || "";
+      if (!nextUrl) {
+        return yield* botError("Paste a Slack, Discord, or HTTP webhook URL.", {
+          botId: input.botId,
+        });
+      }
+      yield* Effect.try({
+        try: () => validateOutboundWebhookUrl(nextUrl),
+        catch: (cause) =>
+          botError(cause instanceof Error ? cause.message : "Invalid webhook URL.", {
+            botId: input.botId,
+            cause,
+          }),
+      });
+
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO bot_outbound_webhooks (
+          bot_id, url, format, enabled, notify_on_wakes, updated_at
+        ) VALUES (
+          ${input.botId}, ${nextUrl}, ${input.format},
+          ${input.enabled ? 1 : 0}, ${input.notifyOnWakes ? 1 : 0}, ${now}
+        )
+        ON CONFLICT (bot_id) DO UPDATE SET
+          url = excluded.url,
+          format = excluded.format,
+          enabled = excluded.enabled,
+          notify_on_wakes = excluded.notify_on_wakes,
+          updated_at = excluded.updated_at
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not save outbound webhook.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+      return { bot: yield* load(input.botId) };
+    });
+
+    const testOutboundWebhook: BotService["Service"]["testOutboundWebhook"] = Effect.fn(
+      "BotService.testOutboundWebhook",
+    )(function* (input) {
+      const bot = yield* load(input.botId);
+      const existing = yield* getOutboundWebhookSecret(input.botId);
+      const url = input.url?.trim() || existing?.url?.trim() || "";
+      if (!url) {
+        return yield* botError("Paste a webhook URL first.", { botId: input.botId });
+      }
+      const now = iso(yield* DateTime.now);
+      return yield* sendBotOutboundWebhook({
+        url,
+        format: input.format,
+        event: {
+          event: "bot.test",
+          botId: bot.id,
+          botName: bot.name,
+          status: "test",
+          text: `Test notification from ${bot.name} in T3 Code.`,
+          timestamp: now,
+        },
+      }).pipe(Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })));
     });
 
     const getTelegramChannelSecret: BotService["Service"]["getTelegramChannelSecret"] = Effect.fn(
@@ -1300,8 +1501,12 @@ export const layer = Layer.effect(
       setComposioConfig,
       listComposioApps,
       connectComposioApp,
+      disconnectComposioApp,
       setTelegramChannel,
       testTelegramChannel,
+      setOutboundWebhook,
+      testOutboundWebhook,
+      getOutboundWebhookSecret,
       listActiveTelegramChannels,
       getTelegramChannelSecret,
       pairTelegramChat,

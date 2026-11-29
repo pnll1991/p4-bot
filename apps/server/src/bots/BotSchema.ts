@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 6;
+const BOT_SCHEMA_VERSION = 7;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -68,6 +68,16 @@ export const ensureBotSchema = Effect.gen(function* () {
       enabled INTEGER NOT NULL DEFAULT 1,
       notify_on_wakes INTEGER NOT NULL DEFAULT 1,
       last_update_id INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_outbound_webhooks (
+      bot_id TEXT PRIMARY KEY,
+      url TEXT NOT NULL,
+      format TEXT NOT NULL DEFAULT 'auto',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      notify_on_wakes INTEGER NOT NULL DEFAULT 1,
       updated_at TEXT NOT NULL
     )
   `;

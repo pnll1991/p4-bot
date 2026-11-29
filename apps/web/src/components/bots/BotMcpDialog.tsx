@@ -34,6 +34,59 @@ const COMPOSIO_DEFAULT_URL = "https://connect.composio.dev/mcp";
 const COMPOSIO_API_KEYS_URL = "https://dashboard.composio.dev/~/settings";
 const COMPOSIO_CONNECT_URL = "https://connect.composio.dev";
 
+// oxlint-disable t3code/no-untranslated-copy -- Third-party MCP service names and official endpoints.
+const HTTP_MCP_PRESETS: ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
+  readonly name: string;
+  readonly url: string;
+  readonly authHeaderName: string;
+}> = [
+  {
+    id: "linear",
+    label: "Linear",
+    name: "Linear MCP",
+    url: "https://mcp.linear.app/mcp",
+    authHeaderName: "Authorization",
+  },
+  {
+    id: "github",
+    label: "GitHub",
+    name: "GitHub MCP",
+    url: "https://api.githubcopilot.com/mcp/",
+    authHeaderName: "Authorization",
+  },
+  {
+    id: "notion",
+    label: "Notion",
+    name: "Notion MCP",
+    url: "https://mcp.notion.com/mcp",
+    authHeaderName: "Authorization",
+  },
+  {
+    id: "sentry",
+    label: "Sentry",
+    name: "Sentry MCP",
+    url: "https://mcp.sentry.dev/mcp",
+    authHeaderName: "Authorization",
+  },
+  {
+    id: "stripe",
+    label: "Stripe",
+    name: "Stripe MCP",
+    url: "https://mcp.stripe.com",
+    authHeaderName: "Authorization",
+  },
+  {
+    id: "supabase",
+    label: "Supabase",
+    name: "Supabase MCP",
+    url: "https://mcp.supabase.com/mcp",
+    authHeaderName: "Authorization",
+  },
+];
+// oxlint-enable t3code/no-untranslated-copy
+
 interface BotMcpDialogProps {
   readonly environmentId: EnvironmentId;
   readonly botId: BotId;
@@ -197,6 +250,34 @@ export function BotMcpDialog({
                 </Toggle>
               </ToggleGroup>
             </div>
+
+            {server === null && kind === "http" ? (
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  <T>Quick presets</T>
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {HTTP_MCP_PRESETS.map((preset) => {
+                    const active = url.trim() === preset.url;
+                    return (
+                      <Button
+                        key={preset.id}
+                        size="xs"
+                        variant={active ? "secondary" : "outline"}
+                        onClick={() => {
+                          setName(preset.name);
+                          setUrl(preset.url);
+                          setAuthHeaderName(preset.authHeaderName);
+                          setTestResult(null);
+                        }}
+                      >
+                        {preset.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             <BotField label={gt("Name")} htmlFor="bot-mcp-name">
               <Input

@@ -65,6 +65,54 @@ export const BotConnectComposioAppResult = Schema.Struct({
 });
 export type BotConnectComposioAppResult = typeof BotConnectComposioAppResult.Type;
 
+export const BotDisconnectComposioAppInput = Schema.Struct({
+  connectedAccountId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotDisconnectComposioAppInput = typeof BotDisconnectComposioAppInput.Type;
+
+export const BotDisconnectComposioAppResult = Schema.Struct({
+  connectedAccountId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotDisconnectComposioAppResult = typeof BotDisconnectComposioAppResult.Type;
+
+export const BotOutboundWebhookFormat = Schema.Literals(["auto", "slack", "discord", "json"]);
+export type BotOutboundWebhookFormat = typeof BotOutboundWebhookFormat.Type;
+
+export const BotOutboundWebhookResolvedFormat = Schema.Literals(["slack", "discord", "json"]);
+export type BotOutboundWebhookResolvedFormat = typeof BotOutboundWebhookResolvedFormat.Type;
+
+export const BotOutboundWebhook = Schema.Struct({
+  enabled: Schema.Boolean,
+  format: BotOutboundWebhookFormat,
+  hasUrl: Schema.Boolean,
+  hostLabel: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  notifyOnWakes: Schema.Boolean,
+});
+export type BotOutboundWebhook = typeof BotOutboundWebhook.Type;
+
+export const BotSetOutboundWebhookInput = Schema.Struct({
+  botId: BotId,
+  /** Omitted keeps the stored webhook URL; null or empty string removes the outbound webhook. */
+  url: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(2048)))),
+  format: BotOutboundWebhookFormat,
+  enabled: Schema.Boolean,
+  notifyOnWakes: Schema.Boolean,
+});
+export type BotSetOutboundWebhookInput = typeof BotSetOutboundWebhookInput.Type;
+
+export const BotTestOutboundWebhookInput = Schema.Struct({
+  botId: BotId,
+  url: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(2048)))),
+  format: BotOutboundWebhookFormat,
+});
+export type BotTestOutboundWebhookInput = typeof BotTestOutboundWebhookInput.Type;
+
+export const BotTestOutboundWebhookResult = Schema.Struct({
+  formatUsed: BotOutboundWebhookResolvedFormat,
+  statusCode: Schema.Int,
+});
+export type BotTestOutboundWebhookResult = typeof BotTestOutboundWebhookResult.Type;
+
 export const BotTelegramChannel = Schema.Struct({
   enabled: Schema.Boolean,
   hasBotToken: Schema.Boolean,
@@ -171,6 +219,8 @@ export const Bot = Schema.Struct({
   ),
   /** Optional 2-way Telegram bot channel bound to this bot. */
   telegram: Schema.optional(BotTelegramChannel),
+  /** Optional outbound notification webhook (Slack, Discord, or generic JSON). */
+  outboundWebhook: Schema.optional(BotOutboundWebhook),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,

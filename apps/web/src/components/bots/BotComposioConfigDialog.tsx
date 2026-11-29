@@ -4,9 +4,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { BotComposioApp, BotComposioConfig, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { CheckIcon, ExternalLinkIcon, PlugIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, PlugIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { requestConfirmDialog } from "../../confirmDialog";
 import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -82,6 +83,7 @@ export function BotComposioConfigDialog({
   const [appsSupported, setAppsSupported] = useState(config?.supportsAppManagement ?? false);
   const [loadingApps, setLoadingApps] = useState(false);
   const [connectingSlug, setConnectingSlug] = useState<string | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [customSlug, setCustomSlug] = useState("");
 
   const setComposioConfig = useAtomCommand(serverEnvironment.setBotComposioConfig, {
@@ -95,6 +97,9 @@ export function BotComposioConfigDialog({
   });
   const connectApp = useAtomCommand(serverEnvironment.connectBotComposioApp, {
     label: "bot composio connect app",
+  });
+  const disconnectApp = useAtomCommand(serverEnvironment.disconnectBotComposioApp, {
+    label: "bot composio disconnect app",
   });
 
   const isConfigured = Boolean(config?.configured && !clearKey);
@@ -206,6 +211,29 @@ export function BotComposioConfigDialog({
     }
     setCustomSlug("");
     window.open(result.value.redirectUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const handleDisconnect = async (app: BotComposioApp) => {
+    const accountId = app.connectedAccountId;
+    if (!accountId || disconnectingId !== null) return;
+    const label = formatComposioToolkitLabel(app.slug);
+    const message = `${gt('Disconnect "{app}"?', { app: label })}\n${gt("Bots will lose access until you authorize it again.")}`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    setDisconnectingId(accountId);
+    const result = await disconnectApp({
+      environmentId,
+      input: { connectedAccountId: accountId },
+    });
+    setDisconnectingId(null);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        reportBotFailure(gt("Could not disconnect app"), squashAtomCommandFailure(result));
+      }
+      return;
+    }
+    await refreshApps();
   };
 
   const hasChanges =
@@ -373,21 +401,38 @@ export function BotComposioConfigDialog({
 
                 {apps.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
-                    {apps.map((app) => (
-                      <span
-                        key={app.slug}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground"
-                      >
+                    {apps.map((app) => {
+                      const label = formatComposioToolkitLabel(app.slug);
+                      const isRemoving =
+                        app.connectedAccountId !== undefined &&
+                        disconnectingId === app.connectedAccountId;
+                      return (
                         <span
-                          aria-hidden
-                          className={cn(
-                            "size-1.5 rounded-full",
-                            app.isActive ? "bg-success" : "bg-warning",
-                          )}
-                        />
-                        <span>{formatComposioToolkitLabel(app.slug)}</span>
-                      </span>
-                    ))}
+                          key={app.slug}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground"
+                        >
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "size-1.5 rounded-full",
+                              app.isActive ? "bg-success" : "bg-warning",
+                            )}
+                          />
+                          <span>{label}</span>
+                          {app.connectedAccountId ? (
+                            <button
+                              type="button"
+                              disabled={disconnectingId !== null}
+                              aria-label={gt("Disconnect {app}", { app: label })}
+                              onClick={() => void handleDisconnect(app)}
+                              className="ms-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
+                            >
+                              <XIcon className={cn("size-3", isRemoving && "animate-pulse")} />
+                            </button>
+                          ) : null}
+                        </span>
+                      );
+                    })}
                   </div>
                 ) : !loadingApps ? (
                   <p className="text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 import { CommandId, MessageId, type BotId, type RunId, type ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
@@ -8,6 +9,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { sendBotOutboundWebhook } from "./BotOutboundWebhookClient.ts";
 import * as BotService from "./BotService.ts";
 import {
   telegramGetUpdates,
@@ -171,44 +173,83 @@ export const make = Effect.gen(function* () {
     function* (threadId: ThreadId, runId: RunId, status: "completed" | "failed") {
       const bot = yield* bots.findByThread(threadId).pipe(Effect.orElseSucceed(() => null));
       if (bot === null) return;
+
       const channel = yield* bots
         .getTelegramChannelSecret(bot.id)
         .pipe(Effect.orElseSucceed(() => null));
-      if (channel === null || channel.enabled !== 1 || !channel.chat_id) return;
-
       const requestedByTelegram = awaitingReply.delete(bot.id);
-      if (!requestedByTelegram && channel.notify_on_wakes !== 1) return;
-      if (!markRunDelivered(runId)) return;
+      const shouldSendTelegram =
+        channel !== null &&
+        channel.enabled === 1 &&
+        Boolean(channel.chat_id) &&
+        (requestedByTelegram || channel.notify_on_wakes === 1) &&
+        markRunDelivered(`telegram:${runId}`);
 
+      const webhook = yield* bots
+        .getOutboundWebhookSecret(bot.id)
+        .pipe(Effect.orElseSucceed(() => null));
+      const shouldSendWebhook =
+        webhook !== null &&
+        webhook.enabled === 1 &&
+        webhook.notify_on_wakes === 1 &&
+        webhook.url.trim().length > 0 &&
+        markRunDelivered(`webhook:${runId}`);
+
+      if (!shouldSendTelegram && !shouldSendWebhook) return;
+
+      let replyText = "";
       if (status === "failed") {
+        replyText = `${bot.name} encountered an error while running.`;
+      } else {
+        const records = yield* projections.getThreadRecords(threadId, ["turnItems"]);
+        replyText = records.turnItems
+          .flatMap((item) =>
+            item.runId === runId && item.type === "assistant_message" && item.text.trim().length > 0
+              ? [item.text.trim()]
+              : [],
+          )
+          .join("\n\n");
+        if (replyText.length === 0) return;
+      }
+
+      if (shouldSendTelegram && channel && channel.chat_id) {
         yield* telegramSendMessage({
           token: channel.bot_token,
           chatId: channel.chat_id,
-          text: `${bot.name} encountered an error while running.`,
-        });
-        return;
+          text: replyText,
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("telegram reply delivery failed", { threadId, runId, cause }),
+          ),
+        );
       }
 
-      const records = yield* projections.getThreadRecords(threadId, ["turnItems"]);
-      const replyText = records.turnItems
-        .flatMap((item) =>
-          item.runId === runId && item.type === "assistant_message" && item.text.trim().length > 0
-            ? [item.text.trim()]
-            : [],
-        )
-        .join("\n\n");
-      if (replyText.length === 0) return;
-
-      yield* telegramSendMessage({
-        token: channel.bot_token,
-        chatId: channel.chat_id,
-        text: replyText,
-      });
+      if (shouldSendWebhook && webhook) {
+        const timestamp = DateTime.formatIso(DateTime.toUtc(yield* DateTime.now));
+        yield* sendBotOutboundWebhook({
+          url: webhook.url,
+          format: webhook.format,
+          event: {
+            event: status === "failed" ? "bot.failed" : "bot.reply",
+            botId: bot.id,
+            botName: bot.name,
+            threadId,
+            runId,
+            status,
+            text: replyText,
+            timestamp,
+          },
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("outbound webhook delivery failed", { threadId, runId, cause }),
+          ),
+        );
+      }
     },
     (effect, threadId, runId) =>
       effect.pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("telegram reply delivery failed", { threadId, runId, cause }),
+          Effect.logWarning("bot reply delivery failed", { threadId, runId, cause }),
         ),
       ),
   );
