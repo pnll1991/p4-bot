@@ -2110,6 +2110,20 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:test-mcp",
       tag: WS_METHODS.botsTestMcpServer,
     }),
+    setBotComposioConfig: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-composio-config",
+      tag: WS_METHODS.botsSetComposioConfig,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    listBotComposioApps: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:list-composio-apps",
+      tag: WS_METHODS.botsListComposioApps,
+    }),
+    connectBotComposioApp: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:connect-composio-app",
+      tag: WS_METHODS.botsConnectComposioApp,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,

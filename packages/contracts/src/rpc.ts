@@ -474,12 +474,18 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import {
+  BotComposioConfig,
+  BotConnectComposioAppInput,
+  BotConnectComposioAppResult,
   BotDeleteInput,
   BotDeleteResult,
   BotError,
+  BotListComposioAppsInput,
+  BotListComposioAppsResult,
   BotListInput,
   BotListResult,
   BotMutationResult,
+  BotSetComposioConfigInput,
   BotSetEnabledInput,
   BotTestMcpServerInput,
   BotTestMcpServerResult,
@@ -704,6 +710,9 @@ export const WS_METHODS = {
   botsDelete: "bots.delete",
   botsWake: "bots.wake",
   botsTestMcpServer: "bots.testMcpServer",
+  botsSetComposioConfig: "bots.setComposioConfig",
+  botsListComposioApps: "bots.listComposioApps",
+  botsConnectComposioApp: "bots.connectComposioApp",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2568,6 +2577,24 @@ const WsBotsTestMcpServerRpc = Rpc.make(WS_METHODS.botsTestMcpServer, {
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsSetComposioConfigRpc = Rpc.make(WS_METHODS.botsSetComposioConfig, {
+  payload: BotSetComposioConfigInput,
+  success: BotComposioConfig,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsListComposioAppsRpc = Rpc.make(WS_METHODS.botsListComposioApps, {
+  payload: BotListComposioAppsInput,
+  success: BotListComposioAppsResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsConnectComposioAppRpc = Rpc.make(WS_METHODS.botsConnectComposioApp, {
+  payload: BotConnectComposioAppInput,
+  success: BotConnectComposioAppResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2765,6 +2792,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsDeleteRpc,
   WsBotsWakeRpc,
   WsBotsTestMcpServerRpc,
+  WsBotsSetComposioConfigRpc,
+  WsBotsListComposioAppsRpc,
+  WsBotsConnectComposioAppRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

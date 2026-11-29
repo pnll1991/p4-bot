@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+export const COMPOSIO_DEFAULT_MCP_URL = "https://connect.composio.dev/mcp";
 const COMPOSIO_API_BASE_URL = "https://backend.composio.dev";
 const COMPOSIO_SESSION_TTL_MS = 30 * 60_000;
 const LIST_TIMEOUT_MS = 15_000;
@@ -19,7 +20,21 @@ export interface RemoteMcpTarget {
   readonly url: string;
   readonly authHeaderName?: string | null;
   readonly authToken?: string | null;
+  readonly toolkits?: ReadonlyArray<string> | undefined;
   readonly composioApiBaseUrl?: string;
+}
+
+export interface ComposioConnectedApp {
+  readonly slug: string;
+  readonly status: string;
+  readonly connectedAccountId?: string;
+  readonly isActive: boolean;
+}
+
+export interface ComposioAppConnectLink {
+  readonly toolkit: string;
+  readonly connectedAccountId?: string;
+  readonly redirectUrl: string;
 }
 
 export interface RemoteMcpTool {
@@ -126,7 +141,19 @@ export function resolveMcpAuthHeader(target: RemoteMcpTarget): readonly [string,
   return [headerName, token];
 }
 
+export function supportsComposioAppManagement(
+  token: string | null | undefined,
+  authHeaderName?: string | null,
+): boolean {
+  const trimmed = token?.trim();
+  if (!trimmed) return false;
+  const header = authHeaderName?.trim().toLowerCase() ?? "";
+  if (header === "x-consumer-api-key" || header === "authorization") return false;
+  return !isComposioConsumerKey(trimmed) && !isBearerOrJwtToken(trimmed);
+}
+
 interface CachedComposioSession {
+  readonly sessionId: string;
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly expiresAt: number;
@@ -138,21 +165,60 @@ export function clearComposioSessionCacheForTests(): void {
   composioSessionCache.clear();
 }
 
-function composioCacheKey(apiBaseUrl: string, token: string): string {
-  return NodeCrypto.createHash("sha256").update(`${apiBaseUrl}\0${token}`).digest("hex");
+function normalizeToolkitSlugs(toolkits: ReadonlyArray<string> | undefined): ReadonlyArray<string> {
+  if (!toolkits || toolkits.length === 0) return [];
+  const seen = new Set<string>();
+  const normalized: Array<string> = [];
+  for (const raw of toolkits) {
+    const slug = raw.trim().toLowerCase();
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    normalized.push(slug);
+  }
+  normalized.sort();
+  return normalized;
+}
+
+function composioCacheKey(
+  apiBaseUrl: string,
+  token: string,
+  toolkits: ReadonlyArray<string>,
+): string {
+  return NodeCrypto.createHash("sha256")
+    .update(`${apiBaseUrl}\0${token}\0${toolkits.join(",")}`)
+    .digest("hex");
+}
+
+function extractComposioErrorDetail(text: string): string {
+  const snippet = text.trim().slice(0, 240);
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+    if (typeof parsed.error === "string") return parsed.error;
+    if (parsed.error?.message) return parsed.error.message;
+    if (parsed.message) return parsed.message;
+  } catch {
+    // Keep raw snippet.
+  }
+  return snippet;
 }
 
 async function resolveComposioToolRouterSession(input: {
   readonly apiBaseUrl: string;
   readonly token: string;
+  readonly toolkits?: ReadonlyArray<string> | undefined;
   readonly timeoutMs: number;
   readonly nowMs: number;
   readonly forceRefresh?: boolean;
-}): Promise<{ readonly url: string; readonly headers: Record<string, string> }> {
-  const cacheKey = composioCacheKey(input.apiBaseUrl, input.token);
+}): Promise<{
+  readonly sessionId: string;
+  readonly url: string;
+  readonly headers: Record<string, string>;
+}> {
+  const normalizedToolkits = normalizeToolkitSlugs(input.toolkits);
+  const cacheKey = composioCacheKey(input.apiBaseUrl, input.token, normalizedToolkits);
   const cached = composioSessionCache.get(cacheKey);
   if (!input.forceRefresh && cached && cached.expiresAt > input.nowMs) {
-    return { url: cached.url, headers: { ...cached.headers } };
+    return { sessionId: cached.sessionId, url: cached.url, headers: { ...cached.headers } };
   }
 
   const endpoint = `${input.apiBaseUrl.replace(/\/+$/, "")}/api/v3/tool_router/session`;
@@ -167,6 +233,7 @@ async function resolveComposioToolRouterSession(input: {
       },
       body: JSON.stringify({
         user_id: "default",
+        ...(normalizedToolkits.length > 0 ? { toolkits: { enabled: normalizedToolkits } } : {}),
         manage_connections: { enabled: true },
       }),
       signal: AbortSignal.timeout(input.timeoutMs),
@@ -181,14 +248,7 @@ async function resolveComposioToolRouterSession(input: {
 
   const text = await res.text();
   if (!res.ok) {
-    let detail = text.trim().slice(0, 240);
-    try {
-      const parsed = JSON.parse(text) as { error?: { message?: string } | string };
-      if (typeof parsed.error === "string") detail = parsed.error;
-      else if (parsed.error?.message) detail = parsed.error.message;
-    } catch {
-      // Keep raw snippet.
-    }
+    const detail = extractComposioErrorDetail(text);
     throw new BotMcpClientError({
       message: detail
         ? `Composio authentication failed (HTTP ${res.status}): ${detail}`
@@ -197,6 +257,7 @@ async function resolveComposioToolRouterSession(input: {
   }
 
   let parsed: {
+    readonly session_id?: string;
     readonly mcp?: {
       readonly url?: string;
       readonly headers?: Record<string, string>;
@@ -217,18 +278,202 @@ async function resolveComposioToolRouterSession(input: {
       message: "Composio Tool Router session did not return an MCP URL.",
     });
   }
+  const sessionId = parsed.session_id?.trim() ?? "";
   const validatedUrl = validateBotMcpUrl(mcpUrl).toString();
   const headers: Record<string, string> = {
     "x-api-key": input.token,
     ...parsed.mcp?.headers,
   };
   composioSessionCache.set(cacheKey, {
+    sessionId,
     url: validatedUrl,
     headers,
     expiresAt: input.nowMs + COMPOSIO_SESSION_TTL_MS,
   });
-  return { url: validatedUrl, headers: { ...headers } };
+  return { sessionId, url: validatedUrl, headers: { ...headers } };
 }
+
+async function fetchComposioConnectedApps(input: {
+  readonly token: string;
+  readonly authHeaderName?: string | null;
+  readonly composioApiBaseUrl?: string;
+}): Promise<{ readonly supported: boolean; readonly apps: ReadonlyArray<ComposioConnectedApp> }> {
+  if (!supportsComposioAppManagement(input.token, input.authHeaderName)) {
+    return { supported: false, apps: [] };
+  }
+  const apiBaseUrl = (input.composioApiBaseUrl ?? COMPOSIO_API_BASE_URL).replace(/\/+$/, "");
+  const endpoint = `${apiBaseUrl}/api/v3/connected_accounts?user_ids=default&limit=100`;
+  // @effect-diagnostics-next-line globalFetch:off -- Direct Composio connected accounts query at the HTTP boundary.
+  const res = await fetch(endpoint, {
+    method: "GET",
+    headers: {
+      "x-api-key": input.token.trim(),
+    },
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    const detail = extractComposioErrorDetail(text);
+    throw new BotMcpClientError({
+      message: detail
+        ? `Could not list Composio apps (HTTP ${res.status}): ${detail}`
+        : `Could not list Composio apps (HTTP ${res.status}).`,
+    });
+  }
+  let parsed: {
+    readonly items?: ReadonlyArray<{
+      readonly id?: string;
+      readonly status?: string;
+      readonly toolkit?: { readonly slug?: string };
+    }>;
+  };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch (cause) {
+    throw new BotMcpClientError({
+      message: "Composio returned invalid JSON for connected accounts.",
+      cause,
+    });
+  }
+  const bySlug = new Map<string, ComposioConnectedApp>();
+  for (const item of parsed.items ?? []) {
+    const slug = item.toolkit?.slug?.trim().toLowerCase();
+    if (!slug) continue;
+    const status = item.status?.trim().toUpperCase() || "UNKNOWN";
+    const isActive = status === "ACTIVE";
+    const existing = bySlug.get(slug);
+    if (existing && existing.isActive && !isActive) continue;
+    const connectedAccountId = item.id?.trim();
+    bySlug.set(slug, {
+      slug,
+      status,
+      ...(connectedAccountId ? { connectedAccountId } : {}),
+      isActive,
+    });
+  }
+  const apps = [...bySlug.values()].toSorted((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    return a.slug.localeCompare(b.slug);
+  });
+  return { supported: true, apps };
+}
+
+export const listComposioConnectedApps = (input: {
+  readonly token: string;
+  readonly authHeaderName?: string | null;
+  readonly composioApiBaseUrl?: string;
+}): Effect.Effect<
+  { readonly supported: boolean; readonly apps: ReadonlyArray<ComposioConnectedApp> },
+  BotMcpClientError
+> =>
+  Effect.tryPromise({
+    try: () => fetchComposioConnectedApps(input),
+    catch: (cause) =>
+      isBotMcpClientError(cause)
+        ? cause
+        : new BotMcpClientError({
+            message: cause instanceof Error ? cause.message : "Could not list Composio apps.",
+            cause,
+          }),
+  });
+
+async function fetchComposioAppConnectLink(
+  input: {
+    readonly token: string;
+    readonly authHeaderName?: string | null;
+    readonly toolkit: string;
+    readonly composioApiBaseUrl?: string;
+  },
+  nowMs: number,
+): Promise<ComposioAppConnectLink> {
+  if (!supportsComposioAppManagement(input.token, input.authHeaderName)) {
+    throw new BotMcpClientError({
+      message:
+        "Connecting apps from T3 Code requires a Composio Project API key (ak_... from dashboard.composio.dev).",
+    });
+  }
+  const toolkit = input.toolkit.trim().toLowerCase();
+  if (!toolkit) {
+    throw new BotMcpClientError({ message: "Toolkit slug is required." });
+  }
+  const apiBaseUrl = (input.composioApiBaseUrl ?? COMPOSIO_API_BASE_URL).replace(/\/+$/, "");
+  const session = await resolveComposioToolRouterSession({
+    apiBaseUrl,
+    token: input.token.trim(),
+    timeoutMs: LIST_TIMEOUT_MS,
+    nowMs,
+  });
+  if (!session.sessionId) {
+    throw new BotMcpClientError({
+      message: "Composio Tool Router session did not return a session_id.",
+    });
+  }
+  const endpoint = `${apiBaseUrl}/api/v3/tool_router/session/${encodeURIComponent(session.sessionId)}/link`;
+  // @effect-diagnostics-next-line globalFetch:off -- Direct Composio connect link request at the HTTP boundary.
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": input.token.trim(),
+    },
+    body: JSON.stringify({ toolkit }),
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    const detail = extractComposioErrorDetail(text);
+    throw new BotMcpClientError({
+      message: detail
+        ? `Could not start Composio connection for "${toolkit}" (HTTP ${res.status}): ${detail}`
+        : `Could not start Composio connection for "${toolkit}" (HTTP ${res.status}).`,
+    });
+  }
+  let parsed: {
+    readonly connected_account_id?: string;
+    readonly redirect_url?: string;
+  };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch (cause) {
+    throw new BotMcpClientError({
+      message: "Composio link endpoint returned invalid JSON.",
+      cause,
+    });
+  }
+  const redirectUrl = parsed.redirect_url?.trim();
+  if (!redirectUrl) {
+    throw new BotMcpClientError({
+      message: `Composio did not return an authorization link for "${toolkit}".`,
+    });
+  }
+  const connectedAccountId = parsed.connected_account_id?.trim();
+  return {
+    toolkit,
+    ...(connectedAccountId ? { connectedAccountId } : {}),
+    redirectUrl: validateBotMcpUrl(redirectUrl).toString(),
+  };
+}
+
+export const createComposioAppConnectLink = (input: {
+  readonly token: string;
+  readonly authHeaderName?: string | null;
+  readonly toolkit: string;
+  readonly composioApiBaseUrl?: string;
+}): Effect.Effect<ComposioAppConnectLink, BotMcpClientError> =>
+  Clock.currentTimeMillis.pipe(
+    Effect.flatMap((nowMs) =>
+      Effect.tryPromise({
+        try: () => fetchComposioAppConnectLink(input, nowMs),
+        catch: (cause) =>
+          isBotMcpClientError(cause)
+            ? cause
+            : new BotMcpClientError({
+                message: cause instanceof Error ? cause.message : "Could not create Composio link.",
+                cause,
+              }),
+      }),
+    ),
+  );
 
 interface JsonRpcResponse {
   readonly id?: string | number | null;
@@ -365,6 +610,7 @@ async function openMcpSession(target: RemoteMcpTarget, timeoutMs: number, nowMs:
       const resolved = await resolveComposioToolRouterSession({
         apiBaseUrl,
         token: target.authToken!.trim(),
+        toolkits: target.toolkits,
         timeoutMs,
         nowMs,
         forceRefresh,

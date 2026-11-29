@@ -4,11 +4,16 @@ import {
   BotId,
   CommandId,
   MessageId,
+  type BotComposioConfig,
+  type BotConnectComposioAppInput,
+  type BotConnectComposioAppResult,
   type BotDeleteInput,
   type BotDeleteResult,
+  type BotListComposioAppsResult,
   type BotListResult,
   type BotMcpServerKind,
   type BotMutationResult,
+  type BotSetComposioConfigInput,
   type BotSetEnabledInput,
   type BotTestMcpServerInput,
   type BotTestMcpServerResult,
@@ -27,6 +32,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -36,8 +42,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import {
+  COMPOSIO_DEFAULT_MCP_URL,
   callRemoteMcpTool,
+  createComposioAppConnectLink,
+  listComposioConnectedApps,
   listRemoteMcpTools,
+  supportsComposioAppManagement,
   validateBotMcpUrl,
   type RemoteMcpCallResult,
   type RemoteMcpTool,
@@ -56,6 +66,11 @@ const decodeBot = Schema.decodeUnknownEffect(Bot);
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Bot.fields.modelSelection),
 );
+const decodeToolkitListJson = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+
+const SHARED_COMPOSIO_SERVER_ID = "composio-shared";
 
 /** The bot an owner-created bot with this idempotency key becomes. */
 const botIdForCommand = (commandId: CommandId) => BotId.make(`bot:${commandId}`);
@@ -71,6 +86,8 @@ interface BotRow {
   readonly persona: string;
   readonly notes: string;
   readonly avatar: string | null;
+  readonly composio_enabled: number;
+  readonly composio_toolkits_json: string | null;
   readonly thread_id: string | null;
   readonly model_selection_json: string;
   readonly runtime_mode: string;
@@ -81,6 +98,14 @@ interface BotRow {
   readonly last_woke_at: string | null;
 }
 
+interface BotComposioConfigRow {
+  readonly singleton_id: number;
+  readonly url: string;
+  readonly auth_header_name: string | null;
+  readonly api_key: string | null;
+  readonly updated_at: string;
+}
+
 interface BotMcpServerRow {
   readonly bot_id: string;
   readonly server_id: string;
@@ -89,6 +114,7 @@ interface BotMcpServerRow {
   readonly url: string;
   readonly auth_header_name: string | null;
   readonly auth_token: string | null;
+  readonly toolkits?: ReadonlyArray<string>;
   readonly enabled: number;
   readonly sort_order: number;
 }
@@ -111,20 +137,31 @@ const fence = (text: string, tag: string) =>
 
 /** The text a wake leaves in the bot's thread: who the bot is, what it remembers, what woke it. */
 export function renderWakePrompt(
-  bot: Pick<Bot, "name" | "persona" | "notes" | "mcpServers">,
+  bot: Pick<
+    Bot,
+    "name" | "persona" | "notes" | "mcpServers" | "composioEnabled" | "composioToolkits"
+  >,
   reason: string,
   prompt: string,
 ): string {
-  const enabledIntegrations = (bot.mcpServers ?? []).filter((server) => server.enabled);
+  const integrationNames: Array<string> = [];
+  if (bot.composioEnabled) {
+    const scope =
+      bot.composioToolkits && bot.composioToolkits.length > 0
+        ? `composio: ${bot.composioToolkits.join(", ")}`
+        : "composio";
+    integrationNames.push(`Composio (${scope})`);
+  }
+  for (const server of (bot.mcpServers ?? []).filter((candidate) => candidate.enabled)) {
+    integrationNames.push(`${server.name} (${server.kind})`);
+  }
   const integrationLine =
-    enabledIntegrations.length === 0
+    integrationNames.length === 0
       ? []
       : [
-          `External MCP integrations enabled for you: ${enabledIntegrations
-            .map((server) => `${server.name} (${server.kind})`)
-            .join(
-              ", ",
-            )}. Use the t3_bot_mcp tool (list_tools / call_tool) to inspect and call their tools.`,
+          `External MCP integrations enabled for you: ${integrationNames.join(
+            ", ",
+          )}. Use the t3_bot_mcp tool (list_tools / call_tool) to inspect and call their tools.`,
         ];
   return [
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
@@ -176,6 +213,16 @@ export class BotService extends Context.Service<
     readonly testMcpServer: (
       input: BotTestMcpServerInput,
     ) => Effect.Effect<BotTestMcpServerResult, BotError>;
+    /** Updates the shared account-level Composio credential used across bots. */
+    readonly setComposioConfig: (
+      input: BotSetComposioConfigInput,
+    ) => Effect.Effect<BotComposioConfig, BotError>;
+    /** Lists apps connected under the shared Composio Project API key. */
+    readonly listComposioApps: () => Effect.Effect<BotListComposioAppsResult, BotError>;
+    /** Creates a Composio OAuth connect link for a toolkit slug (e.g. "gmail", "slack"). */
+    readonly connectComposioApp: (
+      input: BotConnectComposioAppInput,
+    ) => Effect.Effect<BotConnectComposioAppResult, BotError>;
     /** Lists remote MCP tools configured on the bot owning `threadId`. */
     readonly listMcpToolsForThread: (input: {
       readonly threadId: ThreadId;
@@ -220,6 +267,12 @@ const decodeRow = Effect.fnUntraced(
       hasAuthToken: Boolean(mcp.auth_token && mcp.auth_token.length > 0),
       enabled: mcp.enabled === 1,
     }));
+    const composioToolkits =
+      row.composio_toolkits_json === null
+        ? []
+        : Option.getOrElse(decodeToolkitListJson(row.composio_toolkits_json), () => []).filter(
+            (slug) => slug.trim().length > 0,
+          );
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -227,6 +280,8 @@ const decodeRow = Effect.fnUntraced(
       notes: row.notes,
       avatar: row.avatar,
       ...(mcpServers.length === 0 ? {} : { mcpServers }),
+      ...(row.composio_enabled === 1 ? { composioEnabled: true } : {}),
+      ...(composioToolkits.length === 0 ? {} : { composioToolkits }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -301,6 +356,25 @@ export const layer = Layer.effect(
       return grouped;
     });
 
+    const loadComposioConfigRow = Effect.fn("BotService.loadComposioConfigRow")(function* () {
+      const rows = yield* sql<BotComposioConfigRow>`
+        SELECT * FROM bot_composio_config WHERE singleton_id = 1
+      `.pipe(NodeSqliteClient.readOnly);
+      return rows[0] ?? null;
+    });
+
+    const toPublicComposioConfig = (row: BotComposioConfigRow | null): BotComposioConfig => {
+      const configured = Boolean(row?.api_key && row.api_key.trim().length > 0);
+      return {
+        configured,
+        url: row?.url?.trim() || COMPOSIO_DEFAULT_MCP_URL,
+        ...(row?.auth_header_name ? { authHeaderName: row.auth_header_name } : {}),
+        supportsAppManagement: configured
+          ? supportsComposioAppManagement(row?.api_key, row?.auth_header_name)
+          : false,
+      };
+    };
+
     const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
       const rows = yield* listRows().pipe(
         Effect.mapError((cause) => botError("Could not list bots.", { cause })),
@@ -308,12 +382,15 @@ export const layer = Layer.effect(
       const mcpByBot = yield* loadMcpRowsForBots(rows.map((row) => row.bot_id)).pipe(
         Effect.mapError((cause) => botError("Could not load bot integrations.", { cause })),
       );
+      const composioRow = yield* loadComposioConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
       const bots = yield* Effect.forEach(
         rows,
         (row) => decodeRow(row, mcpByBot.get(row.bot_id) ?? []),
         { concurrency: 1 },
       );
-      return { bots };
+      return { bots, composio: toPublicComposioConfig(composioRow) };
     });
 
     const find: BotService["Service"]["find"] = Effect.fn("BotService.find")(function* (id) {
@@ -400,16 +477,40 @@ export const layer = Layer.effect(
             });
           }
         }
+        const nextComposioEnabled =
+          input.composioEnabled === undefined
+            ? (existing?.composioEnabled ?? false)
+            : input.composioEnabled;
+        const normalizedToolkits =
+          input.composioToolkits === undefined
+            ? undefined
+            : [
+                ...new Set(
+                  input.composioToolkits
+                    .map((slug) => slug.trim().toLowerCase())
+                    .filter((slug) => slug.length > 0),
+                ),
+              ];
+        const nextToolkitsJson =
+          normalizedToolkits === undefined
+            ? existing?.composioToolkits && existing.composioToolkits.length > 0
+              ? stringify(existing.composioToolkits)
+              : null
+            : normalizedToolkits.length > 0
+              ? stringify(normalizedToolkits)
+              : null;
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
               yield* sql`
                 INSERT INTO bots (
-                  bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
-                  runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
+                  bot_id, name, persona, notes, avatar, composio_enabled, composio_toolkits_json,
+                  thread_id, model_selection_json, runtime_mode, interaction_mode, enabled,
+                  created_at, updated_at, last_woke_at
                 ) VALUES (
                   ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
                   ${input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar},
+                  ${nextComposioEnabled ? 1 : 0}, ${nextToolkitsJson},
                   ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
                   ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
                   ${now}, ${existing?.lastWokeAt ?? null}
@@ -420,6 +521,8 @@ export const layer = Layer.effect(
                   -- The bot edits its own notes; a save that omits them must not undo that.
                   notes = CASE WHEN ${input.notes === undefined ? 0 : 1} = 1 THEN excluded.notes ELSE bots.notes END,
                   avatar = CASE WHEN ${input.avatar === undefined ? 0 : 1} = 1 THEN excluded.avatar ELSE bots.avatar END,
+                  composio_enabled = CASE WHEN ${input.composioEnabled === undefined ? 0 : 1} = 1 THEN excluded.composio_enabled ELSE bots.composio_enabled END,
+                  composio_toolkits_json = CASE WHEN ${input.composioToolkits === undefined ? 0 : 1} = 1 THEN excluded.composio_toolkits_json ELSE bots.composio_toolkits_json END,
                   model_selection_json = excluded.model_selection_json,
                   runtime_mode = excluded.runtime_mode,
                   interaction_mode = excluded.interaction_mode,
@@ -683,7 +786,16 @@ export const layer = Layer.effect(
           : input.authToken === null || input.authToken.trim() === ""
             ? null
             : input.authToken.trim();
-      if (authToken === undefined && input.botId !== undefined && input.serverId !== undefined) {
+      if (authToken === undefined && input.useSharedComposio) {
+        const shared = yield* loadComposioConfigRow().pipe(
+          Effect.mapError((cause) => botError("Could not read Composio config.", { cause })),
+        );
+        authToken = shared?.api_key ?? null;
+      } else if (
+        authToken === undefined &&
+        input.botId !== undefined &&
+        input.serverId !== undefined
+      ) {
         const stored = yield* sql<{ auth_token: string | null }>`
           SELECT auth_token FROM bot_mcp_servers
           WHERE bot_id = ${input.botId} AND server_id = ${input.serverId}
@@ -717,6 +829,79 @@ export const layer = Layer.effect(
       };
     });
 
+    const setComposioConfig: BotService["Service"]["setComposioConfig"] = Effect.fn(
+      "BotService.setComposioConfig",
+    )(function* (input) {
+      const existing = yield* loadComposioConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
+      const nextUrl = input.url?.trim() || existing?.url?.trim() || COMPOSIO_DEFAULT_MCP_URL;
+      yield* Effect.try({
+        try: () => validateBotMcpUrl(nextUrl),
+        catch: (cause) =>
+          botError(cause instanceof Error ? cause.message : "Invalid Composio MCP URL.", { cause }),
+      });
+      const nextHeader =
+        input.authHeaderName === undefined
+          ? (existing?.auth_header_name ?? null)
+          : input.authHeaderName?.trim() || null;
+      const nextApiKey =
+        input.apiKey === undefined
+          ? (existing?.api_key ?? null)
+          : input.apiKey === null || input.apiKey.trim() === ""
+            ? null
+            : input.apiKey.trim();
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO bot_composio_config (singleton_id, url, auth_header_name, api_key, updated_at)
+        VALUES (1, ${nextUrl}, ${nextHeader}, ${nextApiKey}, ${now})
+        ON CONFLICT (singleton_id) DO UPDATE SET
+          url = excluded.url,
+          auth_header_name = excluded.auth_header_name,
+          api_key = excluded.api_key,
+          updated_at = excluded.updated_at
+      `.pipe(Effect.mapError((cause) => botError("Could not save Composio config.", { cause })));
+      yield* notifyChanged;
+      return toPublicComposioConfig({
+        singleton_id: 1,
+        url: nextUrl,
+        auth_header_name: nextHeader,
+        api_key: nextApiKey,
+        updated_at: now,
+      });
+    });
+
+    const listComposioApps: BotService["Service"]["listComposioApps"] = Effect.fn(
+      "BotService.listComposioApps",
+    )(function* () {
+      const config = yield* loadComposioConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
+      if (!config?.api_key?.trim()) {
+        return { supported: false, apps: [] };
+      }
+      return yield* listComposioConnectedApps({
+        token: config.api_key,
+        authHeaderName: config.auth_header_name,
+      }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
+    });
+
+    const connectComposioApp: BotService["Service"]["connectComposioApp"] = Effect.fn(
+      "BotService.connectComposioApp",
+    )(function* (input) {
+      const config = yield* loadComposioConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
+      if (!config?.api_key?.trim()) {
+        return yield* botError("Configure your Composio API key first.");
+      }
+      return yield* createComposioAppConnectLink({
+        token: config.api_key,
+        authHeaderName: config.auth_header_name,
+        toolkit: input.toolkit,
+      }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
+    });
+
     const loadEnabledMcpForThread = Effect.fn("BotService.loadEnabledMcpForThread")(function* (
       threadId: ThreadId,
     ) {
@@ -729,10 +914,34 @@ export const layer = Layer.effect(
           botError("Could not load bot integrations.", { botId: bot.id, cause }),
         ),
       );
-      return {
-        bot,
-        servers: (mcpByBot.get(bot.id) ?? []).filter((row) => row.enabled === 1),
-      };
+      const servers: Array<BotMcpServerRow> = [];
+      if (bot.composioEnabled) {
+        const shared = yield* loadComposioConfigRow().pipe(
+          Effect.mapError((cause) =>
+            botError("Could not load Composio config.", { botId: bot.id, cause }),
+          ),
+        );
+        if (shared?.api_key?.trim()) {
+          servers.push({
+            bot_id: bot.id,
+            server_id: SHARED_COMPOSIO_SERVER_ID,
+            name: "Composio",
+            kind: "composio",
+            url: shared.url.trim() || COMPOSIO_DEFAULT_MCP_URL,
+            auth_header_name: shared.auth_header_name,
+            auth_token: shared.api_key,
+            ...(bot.composioToolkits && bot.composioToolkits.length > 0
+              ? { toolkits: bot.composioToolkits }
+              : {}),
+            enabled: 1,
+            sort_order: -1,
+          });
+        }
+      }
+      for (const row of mcpByBot.get(bot.id) ?? []) {
+        if (row.enabled === 1) servers.push(row);
+      }
+      return { bot, servers };
     });
 
     const matchesServerRef = (row: BotMcpServerRow, ref: string) => {
@@ -758,6 +967,7 @@ export const layer = Layer.effect(
             url: row.url,
             authHeaderName: row.auth_header_name,
             authToken: row.auth_token,
+            ...(row.toolkits === undefined ? {} : { toolkits: row.toolkits }),
           }).pipe(
             Effect.map((tools) =>
               tools.map((tool) => ({
@@ -804,6 +1014,7 @@ export const layer = Layer.effect(
           url: target.url,
           authHeaderName: target.auth_header_name,
           authToken: target.auth_token,
+          ...(target.toolkits === undefined ? {} : { toolkits: target.toolkits }),
         },
         {
           name: input.tool,
@@ -835,6 +1046,9 @@ export const layer = Layer.effect(
         Effect.map(Stream.fromSubscription),
       ),
       testMcpServer,
+      setComposioConfig,
+      listComposioApps,
+      connectComposioApp,
       listMcpToolsForThread,
       callMcpToolForThread,
     });

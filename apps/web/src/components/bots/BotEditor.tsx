@@ -14,6 +14,8 @@ import {
   clampManagedRuntimeMode,
   type Bot,
   type BotAvatarId,
+  type BotComposioApp,
+  type BotComposioConfig,
   type BotMcpServer,
   type BotMcpServerInput,
   type EnvironmentId,
@@ -35,7 +37,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -58,6 +60,7 @@ import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
+import { BotComposioConfigDialog, formatComposioToolkitLabel } from "./BotComposioConfigDialog";
 import { botTriggers } from "./bots.logic";
 import { BotMcpDialog } from "./BotMcpDialog";
 import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
@@ -80,10 +83,12 @@ interface BotDraft {
 export function BotEditor({
   environmentId,
   bot,
+  composio,
   onDeleted,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: Bot;
+  readonly composio?: BotComposioConfig | undefined;
   readonly onDeleted: () => void;
 }) {
   const gt = useGT();
@@ -314,7 +319,12 @@ export function BotEditor({
 
       <BotTriggers environmentId={environmentId} bot={bot} canEdit={canEdit} />
 
-      <BotIntegrations environmentId={environmentId} bot={bot} canEdit={canEdit} />
+      <BotIntegrations
+        environmentId={environmentId}
+        bot={bot}
+        composio={composio}
+        canEdit={canEdit}
+      />
     </div>
   );
 }
@@ -539,21 +549,61 @@ function toMcpInputs(servers: ReadonlyArray<BotMcpServer>): ReadonlyArray<BotMcp
 function BotIntegrations({
   environmentId,
   bot,
+  composio,
   canEdit,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: Bot;
+  readonly composio: BotComposioConfig | undefined;
   readonly canEdit: boolean;
 }) {
   const gt = useGT();
   const [editor, setEditor] = useState<{ readonly server: BotMcpServer | null } | null>(null);
+  const [configuringComposio, setConfiguringComposio] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [connectedApps, setConnectedApps] = useState<ReadonlyArray<BotComposioApp>>([]);
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot mcp save" });
+  const listComposioApps = useAtomCommand(serverEnvironment.listBotComposioApps, {
+    label: "bot editor composio apps",
+  });
   const servers = bot.mcpServers ?? [];
+  const composioConfigured = composio?.configured === true;
+  const composioEnabled = bot.composioEnabled === true;
+  const selectedToolkits = bot.composioToolkits ?? [];
 
-  const persistServers = async (
-    nextServers: ReadonlyArray<BotMcpServerInput>,
-  ): Promise<boolean> => {
+  const refreshConnectedApps = async () => {
+    const result = await listComposioApps({ environmentId, input: {} });
+    if (result._tag === "Success" && result.value.supported) {
+      setConnectedApps(result.value.apps.filter((app) => app.isActive));
+    }
+  };
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetch active Composio apps from external server when shared Composio is enabled on this bot.
+  useEffect(() => {
+    if (!composioConfigured || !composio?.supportsAppManagement || !composioEnabled) return;
+    let cancelled = false;
+    void listComposioApps({ environmentId, input: {} }).then((result) => {
+      if (cancelled) return;
+      if (result._tag === "Success" && result.value.supported) {
+        setConnectedApps(result.value.apps.filter((app) => app.isActive));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    composioConfigured,
+    composio?.supportsAppManagement,
+    composioEnabled,
+    environmentId,
+    listComposioApps,
+  ]);
+
+  const persistBotIntegrationUpdate = async (patch: {
+    readonly mcpServers?: ReadonlyArray<BotMcpServerInput>;
+    readonly composioEnabled?: boolean;
+    readonly composioToolkits?: ReadonlyArray<string>;
+  }): Promise<boolean> => {
     setBusy(true);
     const result = await upsertBot({
       environmentId,
@@ -565,7 +615,11 @@ function BotIntegrations({
         runtimeMode: bot.runtimeMode,
         interactionMode: bot.interactionMode,
         enabled: bot.enabled,
-        mcpServers: [...nextServers],
+        ...(patch.mcpServers === undefined ? {} : { mcpServers: [...patch.mcpServers] }),
+        ...(patch.composioEnabled === undefined ? {} : { composioEnabled: patch.composioEnabled }),
+        ...(patch.composioToolkits === undefined
+          ? {}
+          : { composioToolkits: [...patch.composioToolkits] }),
       },
     });
     setBusy(false);
@@ -583,7 +637,7 @@ function BotIntegrations({
     const inputs = [...toMcpInputs(servers)];
     if (existingIndex === -1) inputs.push(next);
     else inputs[existingIndex] = next;
-    const ok = await persistServers(inputs);
+    const ok = await persistBotIntegrationUpdate({ mcpServers: inputs });
     if (ok) setEditor(null);
   };
 
@@ -592,7 +646,7 @@ function BotIntegrations({
     const inputs = toMcpInputs(servers).map((item) =>
       item.id === target.id ? { ...item, enabled: !item.enabled } : item,
     );
-    await persistServers(inputs);
+    await persistBotIntegrationUpdate({ mcpServers: inputs });
   };
 
   const handleDelete = async (target: BotMcpServer) => {
@@ -602,8 +656,31 @@ function BotIntegrations({
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
     const inputs = toMcpInputs(servers).filter((item) => item.id !== target.id);
-    await persistServers(inputs);
+    await persistBotIntegrationUpdate({ mcpServers: inputs });
   };
+
+  const handleToggleComposio = async () => {
+    if (busy) return;
+    await persistBotIntegrationUpdate({ composioEnabled: !composioEnabled });
+  };
+
+  const handleToggleToolkit = async (slug: string) => {
+    if (busy) return;
+    const exists = selectedToolkits.includes(slug);
+    const next = exists
+      ? selectedToolkits.filter((candidate) => candidate !== slug)
+      : [...selectedToolkits, slug];
+    await persistBotIntegrationUpdate({ composioToolkits: next });
+  };
+
+  const handleAllowAllApps = async () => {
+    if (busy || selectedToolkits.length === 0) return;
+    await persistBotIntegrationUpdate({ composioToolkits: [] });
+  };
+
+  const toolkitChoices = [
+    ...new Set([...connectedApps.map((app) => app.slug), ...selectedToolkits]),
+  ];
 
   return (
     <section className="space-y-3 border-t border-border pt-7">
@@ -626,29 +703,104 @@ function BotIntegrations({
           <T>Add integration</T>
         </Button>
       </div>
-      {servers.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-input/80 bg-accent/40 px-4 py-4 text-left text-xs leading-relaxed text-pretty text-muted-foreground dark:bg-muted/50">
-          <T>
-            No integrations yet. Connect Composio or an HTTP MCP server so this bot can use external
-            tools.
-          </T>
-        </p>
-      ) : (
-        <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
-          {servers.map((server) => (
-            <BotIntegrationRow
-              key={server.id}
-              environmentId={environmentId}
-              botId={bot.id}
-              server={server}
-              disabled={!canEdit || busy}
-              onToggle={() => void handleToggle(server)}
-              onEdit={() => setEditor({ server })}
-              onDelete={() => void handleDelete(server)}
-            />
-          ))}
-        </ul>
-      )}
+
+      <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
+        <li className="space-y-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={cn(
+                "min-w-0 flex-1 space-y-0.5",
+                composioConfigured && !composioEnabled && "opacity-60",
+              )}
+            >
+              <p className="truncate text-sm font-medium">
+                <T>Composio</T>
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {!composioConfigured ? (
+                  <T>Save one API key to share across all bots.</T>
+                ) : !composioEnabled ? (
+                  <T>Account connected · off for this bot</T>
+                ) : selectedToolkits.length === 0 ? (
+                  <T>All connected apps enabled</T>
+                ) : (
+                  gt("Limited to {apps}", {
+                    apps: selectedToolkits.map(formatComposioToolkitLabel).join(", "),
+                  })
+                )}
+              </p>
+            </div>
+            <div className="-me-1.5 flex shrink-0 items-center gap-2">
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                disabled={!canEdit || busy}
+                onClick={() => setConfiguringComposio(true)}
+              >
+                <PlugIcon />
+                {composioConfigured ? <T>Manage apps</T> : <T>Set up</T>}
+              </Button>
+              {composioConfigured ? (
+                <Switch
+                  checked={composioEnabled}
+                  disabled={!canEdit || busy}
+                  aria-label={gt("Enable Composio for this bot")}
+                  onCheckedChange={() => void handleToggleComposio()}
+                />
+              ) : null}
+            </div>
+          </div>
+
+          {composioConfigured && composioEnabled && composio?.supportsAppManagement ? (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5">
+              <Button
+                size="xs"
+                variant={selectedToolkits.length === 0 ? "secondary" : "ghost-muted"}
+                disabled={!canEdit || busy}
+                onClick={() => void handleAllowAllApps()}
+              >
+                <T>All apps</T>
+              </Button>
+              {toolkitChoices.map((slug) => {
+                const active = selectedToolkits.includes(slug);
+                return (
+                  <Button
+                    key={slug}
+                    size="xs"
+                    variant={active ? "secondary" : "outline"}
+                    disabled={!canEdit || busy}
+                    onClick={() => void handleToggleToolkit(slug)}
+                  >
+                    {active ? <CheckIcon /> : null}
+                    {formatComposioToolkitLabel(slug)}
+                  </Button>
+                );
+              })}
+              {toolkitChoices.length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  <T>
+                    No apps connected yet. Click Manage apps to authorize Gmail, Slack, or GitHub.
+                  </T>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </li>
+
+        {servers.map((server) => (
+          <BotIntegrationRow
+            key={server.id}
+            environmentId={environmentId}
+            botId={bot.id}
+            server={server}
+            disabled={!canEdit || busy}
+            onToggle={() => void handleToggle(server)}
+            onEdit={() => setEditor({ server })}
+            onDelete={() => void handleDelete(server)}
+          />
+        ))}
+      </ul>
+
       {editor ? (
         <BotMcpDialog
           key={editor.server?.id ?? "new"}
@@ -658,6 +810,21 @@ function BotIntegrations({
           saving={busy}
           onClose={() => setEditor(null)}
           onSave={handleSave}
+        />
+      ) : null}
+      {configuringComposio ? (
+        <BotComposioConfigDialog
+          environmentId={environmentId}
+          config={composio}
+          onClose={() => {
+            setConfiguringComposio(false);
+            if (composioConfigured && composio?.supportsAppManagement && composioEnabled) {
+              void refreshConnectedApps();
+            }
+          }}
+          onSaved={() => {
+            if (composioEnabled) void refreshConnectedApps();
+          }}
         />
       ) : null}
     </section>

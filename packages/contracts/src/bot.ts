@@ -15,6 +15,55 @@ export const BOT_NAME_MAX_LENGTH = 64;
 export const BOT_PERSONA_MAX_LENGTH = 4000;
 export const BOT_NOTES_MAX_LENGTH = 8000;
 export const BOT_MCP_MAX_SERVERS = 12;
+const BOT_COMPOSIO_MAX_TOOLKITS = 40;
+
+const BotComposioToolkitSlug = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+
+export const BotComposioConfig = Schema.Struct({
+  configured: Schema.Boolean,
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+  authHeaderName: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  /** True when the saved credential supports listing & linking apps via Composio's Tool Router API. */
+  supportsAppManagement: Schema.Boolean,
+});
+export type BotComposioConfig = typeof BotComposioConfig.Type;
+
+export const BotSetComposioConfigInput = Schema.Struct({
+  url: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+  authHeaderName: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
+  /** Omitted keeps the stored key; null or empty string clears it. */
+  apiKey: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096)))),
+});
+export type BotSetComposioConfigInput = typeof BotSetComposioConfigInput.Type;
+
+export const BotComposioApp = Schema.Struct({
+  slug: BotComposioToolkitSlug,
+  status: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  connectedAccountId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  isActive: Schema.Boolean,
+});
+export type BotComposioApp = typeof BotComposioApp.Type;
+
+export const BotListComposioAppsInput = Schema.Struct({});
+export type BotListComposioAppsInput = typeof BotListComposioAppsInput.Type;
+
+export const BotListComposioAppsResult = Schema.Struct({
+  supported: Schema.Boolean,
+  apps: Schema.Array(BotComposioApp),
+});
+export type BotListComposioAppsResult = typeof BotListComposioAppsResult.Type;
+
+export const BotConnectComposioAppInput = Schema.Struct({
+  toolkit: BotComposioToolkitSlug,
+});
+export type BotConnectComposioAppInput = typeof BotConnectComposioAppInput.Type;
+
+export const BotConnectComposioAppResult = Schema.Struct({
+  toolkit: BotComposioToolkitSlug,
+  connectedAccountId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  redirectUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(4096)),
+});
+export type BotConnectComposioAppResult = typeof BotConnectComposioAppResult.Type;
 
 export const BotMcpServerKind = Schema.Literals(["composio", "http"]);
 export type BotMcpServerKind = typeof BotMcpServerKind.Type;
@@ -80,6 +129,12 @@ export const Bot = Schema.Struct({
   notes: BotNotes,
   avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
   mcpServers: Schema.optional(ForwardCompatibleArray(BotMcpServer)),
+  /** Uses the shared account-level Composio key configured on this server. */
+  composioEnabled: Schema.optional(Schema.Boolean),
+  /** Optional toolkit slug allowlist (e.g. ["gmail", "slack"]); omitted or empty allows all apps. */
+  composioToolkits: Schema.optional(
+    Schema.Array(BotComposioToolkitSlug).check(Schema.isMaxLength(BOT_COMPOSIO_MAX_TOOLKITS)),
+  ),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,
@@ -98,6 +153,7 @@ export type BotListInput = typeof BotListInput.Type;
 
 export const BotListResult = Schema.Struct({
   bots: ForwardCompatibleArray(Bot),
+  composio: Schema.optional(BotComposioConfig),
 });
 export type BotListResult = typeof BotListResult.Type;
 
@@ -115,6 +171,12 @@ export const BotUpsertInput = Schema.Struct({
   /** Omitted keeps the stored MCP servers. */
   mcpServers: Schema.optional(
     Schema.Array(BotMcpServerInput).check(Schema.isMaxLength(BOT_MCP_MAX_SERVERS)),
+  ),
+  /** Omitted keeps the stored shared Composio toggle. */
+  composioEnabled: Schema.optional(Schema.Boolean),
+  /** Omitted keeps the stored toolkit allowlist; empty array allows all apps. */
+  composioToolkits: Schema.optional(
+    Schema.Array(BotComposioToolkitSlug).check(Schema.isMaxLength(BOT_COMPOSIO_MAX_TOOLKITS)),
   ),
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
@@ -161,6 +223,8 @@ export const BotTestMcpServerInput = Schema.Struct({
   /** When testing an already-saved integration without re-entering its token. */
   botId: Schema.optional(BotId),
   serverId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  /** When true, falls back to the shared account-level Composio key if `authToken` is omitted. */
+  useSharedComposio: Schema.optional(Schema.Boolean),
   kind: BotMcpServerKind,
   url: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
   authHeaderName: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),

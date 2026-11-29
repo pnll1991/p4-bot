@@ -393,7 +393,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 4 }]);
+    assert.deepEqual(versions, [{ version: 5 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -472,6 +472,43 @@ it.effect("mcpServers persist, mask secrets on read, and preserve stored tokens 
         }),
       );
       assert.equal(cleared.bot.mcpServers?.[0]?.hasAuthToken, false);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("stores shared Composio config and per-bot toolkit access without exposing keys", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const initial = yield* bots.list();
+      assert.equal(initial.composio?.configured, false);
+      assert.equal(initial.composio?.supportsAppManagement, false);
+
+      const saved = yield* bots.setComposioConfig({ apiKey: "ak_shared_secret" });
+      assert.equal(saved.configured, true);
+      assert.equal(saved.supportsAppManagement, true);
+      assert.isFalse("apiKey" in saved);
+
+      const created = yield* bots.upsert(
+        botInput({
+          name: "Inbox Bot",
+          composioEnabled: true,
+          composioToolkits: ["Gmail", "slack", "gmail"],
+        }),
+      );
+      assert.equal(created.bot.composioEnabled, true);
+      assert.deepEqual(created.bot.composioToolkits, ["gmail", "slack"]);
+
+      const prompt = BotService.renderWakePrompt(created.bot, "owner", "Check mail");
+      assert.include(prompt, "Composio (composio: gmail, slack)");
+
+      const listed = yield* bots.list();
+      assert.equal(listed.composio?.configured, true);
+
+      const cleared = yield* bots.setComposioConfig({ apiKey: null });
+      assert.equal(cleared.configured, false);
+      assert.equal(cleared.supportsAppManagement, false);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
