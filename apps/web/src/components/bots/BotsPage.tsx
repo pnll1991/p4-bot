@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId, type Bot } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { BotIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
@@ -25,6 +25,7 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { BotComposioConfigDialog } from "./BotComposioConfigDialog";
 import { BotCreateDialog } from "./BotCreateDialog";
 import { BotEditor } from "./BotEditor";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
@@ -69,6 +70,8 @@ export function BotsPage() {
     serverEnvironment.upsertBot.permissionAtom(environmentId ?? ("" as EnvironmentId)),
   );
   const [creating, setCreating] = useState(false);
+  const [configuringComposio, setConfiguringComposio] = useState(false);
+  const composioConfig = bots.data?.composio;
   const selected =
     search.bot === undefined ? undefined : bots.data?.bots.find((bot) => bot.id === search.bot);
   const pin = environmentId === null ? {} : { env: environmentId };
@@ -140,11 +143,27 @@ export function BotsPage() {
               </SelectPopup>
             </Select>
           ) : null}
-          {environmentId !== null && search.bot === undefined && !isEmptyList ? (
-            <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
-              <PlusIcon />
-              <T>New bot</T>
-            </Button>
+          {environmentId !== null && search.bot === undefined ? (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canCreate}
+                onClick={() => setConfiguringComposio(true)}
+              >
+                <PlugIcon />
+                <T>Composio</T>
+                {composioConfig?.configured ? (
+                  <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                ) : null}
+              </Button>
+              {!isEmptyList ? (
+                <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
+                  <PlusIcon />
+                  <T>New bot</T>
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </WorkspacePageHeader>
         <div className="topbar-scroll-fade min-h-0 flex-1 overflow-y-auto">
@@ -179,6 +198,7 @@ export function BotsPage() {
                 key={selected.id}
                 environmentId={environmentId}
                 bot={selected}
+                composio={composioConfig}
                 onDeleted={() => void navigate({ to: "/bots", search: pin, replace: true })}
               />
             )
@@ -211,6 +231,13 @@ export function BotsPage() {
             setCreating(false);
             void navigate({ to: "/bots", search: { env: environmentId, bot: bot.id } });
           }}
+        />
+      ) : null}
+      {configuringComposio && environmentId !== null ? (
+        <BotComposioConfigDialog
+          environmentId={environmentId}
+          config={composioConfig}
+          onClose={() => setConfiguringComposio(false)}
         />
       ) : null}
     </SidebarInset>

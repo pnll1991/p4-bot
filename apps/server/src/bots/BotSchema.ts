@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 4;
+const BOT_SCHEMA_VERSION = 5;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -17,6 +17,8 @@ export const ensureBotSchema = Effect.gen(function* () {
       persona TEXT NOT NULL,
       notes TEXT NOT NULL,
       avatar TEXT,
+      composio_enabled INTEGER NOT NULL DEFAULT 0,
+      composio_toolkits_json TEXT,
       thread_id TEXT,
       model_selection_json TEXT NOT NULL,
       runtime_mode TEXT NOT NULL,
@@ -47,6 +49,15 @@ export const ensureBotSchema = Effect.gen(function* () {
       PRIMARY KEY (bot_id, server_id)
     )
   `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_composio_config (
+      singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+      url TEXT NOT NULL,
+      auth_header_name TEXT,
+      api_key TEXT,
+      updated_at TEXT NOT NULL
+    )
+  `;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_triggers_bot ON bot_triggers (bot_id)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_mcp_servers_bot ON bot_mcp_servers (bot_id, sort_order)`;
   yield* sql`
@@ -64,6 +75,8 @@ export const ensureBotSchema = Effect.gen(function* () {
             persona TEXT NOT NULL,
             notes TEXT NOT NULL,
             avatar TEXT,
+            composio_enabled INTEGER NOT NULL DEFAULT 0,
+            composio_toolkits_json TEXT,
             thread_id TEXT,
             model_selection_json TEXT NOT NULL,
             runtime_mode TEXT NOT NULL,
@@ -76,11 +89,12 @@ export const ensureBotSchema = Effect.gen(function* () {
         `;
         yield* sql`
           INSERT INTO bots_v2 (
-            bot_id, name, persona, notes, avatar, thread_id, model_selection_json,
-            runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
+            bot_id, name, persona, notes, avatar, composio_enabled, composio_toolkits_json,
+            thread_id, model_selection_json, runtime_mode, interaction_mode, enabled,
+            created_at, updated_at, last_woke_at
           )
           SELECT
-            bot_id, name, persona, notes, NULL, thread_id, model_selection_json,
+            bot_id, name, persona, notes, NULL, 0, NULL, thread_id, model_selection_json,
             runtime_mode, interaction_mode, enabled, created_at, updated_at, last_woke_at
           FROM bots
         `;
@@ -91,13 +105,47 @@ export const ensureBotSchema = Effect.gen(function* () {
         `;
       }),
     );
-  } else if (!columns.some((column) => column.name === "avatar")) {
-    yield* sql`ALTER TABLE bots ADD COLUMN avatar TEXT`;
+  } else {
+    if (!columns.some((column) => column.name === "avatar")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN avatar TEXT`;
+    }
+    if (!columns.some((column) => column.name === "composio_enabled")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN composio_enabled INTEGER NOT NULL DEFAULT 0`;
+    }
+    if (!columns.some((column) => column.name === "composio_toolkits_json")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN composio_toolkits_json TEXT`;
+    }
   }
   const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
+  const previousVersion = versions[0]?.version ?? 0;
+  // One-time v5 convenience: promote an existing per-bot Composio key into the shared config if empty.
+  if (previousVersion > 0 && previousVersion < 5) {
+    const existingShared = yield* sql<{ singleton_id: number }>`
+      SELECT singleton_id FROM bot_composio_config WHERE singleton_id = 1
+    `;
+    if (existingShared.length === 0) {
+      const existingComposio = yield* sql<{
+        url: string;
+        auth_header_name: string | null;
+        auth_token: string;
+      }>`
+        SELECT url, auth_header_name, auth_token FROM bot_mcp_servers
+        WHERE kind = 'composio' AND auth_token IS NOT NULL AND auth_token != ''
+        ORDER BY enabled DESC, sort_order ASC
+        LIMIT 1
+      `;
+      const seed = existingComposio[0];
+      if (seed !== undefined) {
+        yield* sql`
+          INSERT INTO bot_composio_config (singleton_id, url, auth_header_name, api_key, updated_at)
+          VALUES (1, ${seed.url}, ${seed.auth_header_name}, ${seed.auth_token}, CURRENT_TIMESTAMP)
+        `;
+      }
+    }
+  }
   if (versions.length === 0) {
     yield* sql`INSERT INTO bot_schema_version (version) VALUES (${BOT_SCHEMA_VERSION})`;
-  } else if (versions[0]!.version < BOT_SCHEMA_VERSION) {
+  } else if (previousVersion < BOT_SCHEMA_VERSION) {
     yield* sql`UPDATE bot_schema_version SET version = ${BOT_SCHEMA_VERSION}`;
   }
   // Links of deleted tasks are dead weight; reads ignore them and this sweeps them.

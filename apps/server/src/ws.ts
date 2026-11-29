@@ -2527,6 +2527,9 @@ export const layerWsRpc = (
         [WS_METHODS.botsWake]: (input) =>
           Effect.annotateCurrentSpan({ "bot.id": input.id }).pipe(Effect.andThen(bots.wake(input))),
         [WS_METHODS.botsTestMcpServer]: (input) => bots.testMcpServer(input),
+        [WS_METHODS.botsSetComposioConfig]: (input) => bots.setComposioConfig(input),
+        [WS_METHODS.botsListComposioApps]: () => bots.listComposioApps(),
+        [WS_METHODS.botsConnectComposioApp]: (input) => bots.connectComposioApp(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

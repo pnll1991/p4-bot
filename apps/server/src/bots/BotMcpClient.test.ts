@@ -6,8 +6,11 @@ import * as Effect from "effect/Effect";
 import {
   callRemoteMcpTool,
   clearComposioSessionCacheForTests,
+  createComposioAppConnectLink,
+  listComposioConnectedApps,
   listRemoteMcpTools,
   resolveMcpAuthHeader,
+  supportsComposioAppManagement,
   validateBotMcpUrl,
 } from "./BotMcpClient.ts";
 
@@ -251,6 +254,104 @@ describe("BotMcpClient", () => {
       const tools = yield* listRemoteMcpTools({ kind: "http", url: mock.url, authToken: "tok" });
       expect(tools.map((t) => t.name)).toEqual(["SLACK_SEND_MESSAGE"]);
       expect(mock.receivedHeaders[0]?.authorization).toBe("Bearer tok");
+    }),
+  );
+
+  it("identifies which Composio keys support app management", () => {
+    expect(supportsComposioAppManagement("ak_project_123")).toBe(true);
+    expect(supportsComposioAppManagement("ck_consumer_123")).toBe(false);
+    expect(supportsComposioAppManagement("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig")).toBe(false);
+    expect(supportsComposioAppManagement("ak_project_123", "x-consumer-api-key")).toBe(false);
+  });
+
+  it.effect("lists connected Composio apps and creates OAuth connect links", () =>
+    Effect.gen(function* () {
+      const mockMcp = yield* Effect.promise(() => startMockMcpServer("json"));
+      const requests: Array<{
+        readonly method: string | undefined;
+        readonly url: string | undefined;
+        readonly body: string;
+      }> = [];
+      const mockBackend = NodeHttp.createServer((req, res) => {
+        let body = "";
+        req.on("data", (chunk) => {
+          body += String(chunk);
+        });
+        req.on("end", () => {
+          requests.push({ method: req.method, url: req.url, body });
+          if (req.method === "GET" && req.url?.startsWith("/api/v3/connected_accounts")) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                items: [
+                  { id: "ca_old", status: "EXPIRED", toolkit: { slug: "gmail" } },
+                  { id: "ca_gmail", status: "ACTIVE", toolkit: { slug: "gmail" } },
+                  { id: "ca_slack", status: "INITIATED", toolkit: { slug: "slack" } },
+                ],
+              }),
+            );
+            return;
+          }
+          if (req.method === "POST" && req.url === "/api/v3/tool_router/session") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                session_id: "trs_link_1",
+                mcp: { type: "http", url: mockMcp.url },
+              }),
+            );
+            return;
+          }
+          if (req.method === "POST" && req.url === "/api/v3/tool_router/session/trs_link_1/link") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                connected_account_id: "ca_github",
+                redirect_url:
+                  "https://backend.composio.dev/api/v3/connected_accounts/auth?state=ok",
+              }),
+            );
+            return;
+          }
+          res.writeHead(404);
+          res.end();
+        });
+      });
+      servers.push(mockBackend);
+      yield* Effect.promise(
+        () => new Promise<void>((resolve) => mockBackend.listen(0, "127.0.0.1", () => resolve())),
+      );
+      const addr = mockBackend.address();
+      if (!addr || typeof addr === "string") throw new Error("Expected TCP address");
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+      const listed = yield* listComposioConnectedApps({
+        token: "ak_live_1",
+        composioApiBaseUrl: baseUrl,
+      });
+      expect(listed.supported).toBe(true);
+      expect(listed.apps).toEqual([
+        { slug: "gmail", status: "ACTIVE", connectedAccountId: "ca_gmail", isActive: true },
+        { slug: "slack", status: "INITIATED", connectedAccountId: "ca_slack", isActive: false },
+      ]);
+
+      const link = yield* createComposioAppConnectLink({
+        token: "ak_live_1",
+        toolkit: "GitHub",
+        composioApiBaseUrl: baseUrl,
+      });
+      expect(link).toEqual({
+        toolkit: "github",
+        connectedAccountId: "ca_github",
+        redirectUrl: "https://backend.composio.dev/api/v3/connected_accounts/auth?state=ok",
+      });
+
+      // Consumer key gracefully reports app management unsupported without calling backend.
+      const consumerListed = yield* listComposioConnectedApps({
+        token: "ck_consumer_1",
+        composioApiBaseUrl: baseUrl,
+      });
+      expect(consumerListed).toEqual({ supported: false, apps: [] });
     }),
   );
 });

@@ -56,12 +56,17 @@ describe("RPC authorization scopes", () => {
 
   it("lets any thread reader list bots but only a thread operator change or wake them", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.botsSubscribe)).toBe(AuthOrchestrationReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsListComposioApps)).toBe(
+      AuthOrchestrationReadScope,
+    );
     for (const method of [
       WS_METHODS.botsUpsert,
       WS_METHODS.botsSetEnabled,
       WS_METHODS.botsDelete,
       WS_METHODS.botsWake,
       WS_METHODS.botsTestMcpServer,
+      WS_METHODS.botsSetComposioConfig,
+      WS_METHODS.botsConnectComposioApp,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }

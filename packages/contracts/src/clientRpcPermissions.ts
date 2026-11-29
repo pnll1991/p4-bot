@@ -90,6 +90,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsWake]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsTestMcpServer]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSetComposioConfig]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsConnectComposioApp]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
