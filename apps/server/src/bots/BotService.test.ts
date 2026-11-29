@@ -393,7 +393,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 6 }]);
+    assert.deepEqual(versions, [{ version: 7 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -509,6 +509,57 @@ it.effect("stores shared Composio config and per-bot toolkit access without expo
       const cleared = yield* bots.setComposioConfig({ apiKey: null });
       assert.equal(cleared.configured, false);
       assert.equal(cleared.supportsAppManagement, false);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("persists outbound webhooks, masks secret URLs, and cleans up on removal", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const created = yield* bots.upsert(botInput({ name: "Alert Bot" }));
+      assert.isUndefined(created.bot.outboundWebhook);
+
+      const configured = yield* bots.setOutboundWebhook({
+        botId: created.bot.id,
+        url: "https://hooks.slack.com/services/T123/B456/super-secret-path",
+        format: "auto",
+        enabled: true,
+        notifyOnWakes: true,
+      });
+      assert.deepEqual(configured.bot.outboundWebhook, {
+        enabled: true,
+        format: "auto",
+        hasUrl: true,
+        hostLabel: "hooks.slack.com",
+        notifyOnWakes: true,
+      });
+      assert.isFalse("url" in (configured.bot.outboundWebhook ?? {}));
+
+      // Omitting url keeps the stored secret while toggling enabled/format.
+      const paused = yield* bots.setOutboundWebhook({
+        botId: created.bot.id,
+        format: "slack",
+        enabled: false,
+        notifyOnWakes: true,
+      });
+      assert.equal(paused.bot.outboundWebhook?.enabled, false);
+      assert.equal(paused.bot.outboundWebhook?.format, "slack");
+      assert.equal(paused.bot.outboundWebhook?.hostLabel, "hooks.slack.com");
+
+      const secretRow = yield* bots.getOutboundWebhookSecret(created.bot.id);
+      assert.equal(secretRow?.url, "https://hooks.slack.com/services/T123/B456/super-secret-path");
+
+      // Clearing url disconnects the outbound webhook.
+      const removed = yield* bots.setOutboundWebhook({
+        botId: created.bot.id,
+        url: null,
+        format: "auto",
+        enabled: false,
+        notifyOnWakes: true,
+      });
+      assert.isUndefined(removed.bot.outboundWebhook);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

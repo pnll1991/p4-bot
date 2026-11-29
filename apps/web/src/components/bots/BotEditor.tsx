@@ -37,6 +37,7 @@ import {
   PlusIcon,
   SendIcon,
   Trash2Icon,
+  WebhookIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -66,6 +67,10 @@ import { botTriggers } from "./bots.logic";
 import { BotMcpDialog } from "./BotMcpDialog";
 import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
+import {
+  BotOutboundWebhookDialog,
+  formatOutboundWebhookFormatLabel,
+} from "./BotOutboundWebhookDialog";
 import { BotTelegramDialog } from "./BotTelegramDialog";
 import { BotTriggerDialog } from "./BotTriggerDialog";
 
@@ -563,17 +568,22 @@ function BotIntegrations({
   const [editor, setEditor] = useState<{ readonly server: BotMcpServer | null } | null>(null);
   const [configuringComposio, setConfiguringComposio] = useState(false);
   const [configuringTelegram, setConfiguringTelegram] = useState(false);
+  const [configuringWebhook, setConfiguringWebhook] = useState(false);
   const [busy, setBusy] = useState(false);
   const [connectedApps, setConnectedApps] = useState<ReadonlyArray<BotComposioApp>>([]);
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot mcp save" });
   const setTelegramChannel = useAtomCommand(serverEnvironment.setBotTelegramChannel, {
     label: "bot telegram toggle",
   });
+  const setOutboundWebhook = useAtomCommand(serverEnvironment.setBotOutboundWebhook, {
+    label: "bot outbound webhook toggle",
+  });
   const listComposioApps = useAtomCommand(serverEnvironment.listBotComposioApps, {
     label: "bot editor composio apps",
   });
   const servers = bot.mcpServers ?? [];
   const telegram = bot.telegram;
+  const outboundWebhook = bot.outboundWebhook;
   const composioConfigured = composio?.configured === true;
   const composioEnabled = bot.composioEnabled === true;
   const selectedToolkits = bot.composioToolkits ?? [];
@@ -702,6 +712,24 @@ function BotIntegrations({
     }
   };
 
+  const handleToggleOutboundWebhook = async () => {
+    if (busy || !outboundWebhook?.hasUrl) return;
+    setBusy(true);
+    const result = await setOutboundWebhook({
+      environmentId,
+      input: {
+        botId: bot.id,
+        format: outboundWebhook.format,
+        enabled: !outboundWebhook.enabled,
+        notifyOnWakes: outboundWebhook.notifyOnWakes,
+      },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not update webhook"), squashAtomCommandFailure(result));
+    }
+  };
+
   const toolkitChoices = [
     ...new Set([...connectedApps.map((app) => app.slug), ...selectedToolkits]),
   ];
@@ -714,7 +742,7 @@ function BotIntegrations({
             <T>Integrations</T>
           </h3>
           <p className="text-xs leading-normal text-pretty text-muted-foreground">
-            <T>Composio and remote MCP servers available to this bot.</T>
+            <T>Composio, messaging channels, and remote MCP servers for this bot.</T>
           </p>
         </div>
         <Button
@@ -863,6 +891,50 @@ function BotIntegrations({
           </div>
         </li>
 
+        <li className="flex items-center gap-3 px-4 py-3">
+          <div
+            className={cn(
+              "min-w-0 flex-1 space-y-0.5",
+              outboundWebhook?.hasUrl && !outboundWebhook.enabled && "opacity-60",
+            )}
+          >
+            <p className="truncate text-sm font-medium">
+              <T>Notifications webhook</T>
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {!outboundWebhook?.hasUrl ? (
+                <T>Post replies to Slack, Discord, or any HTTP webhook.</T>
+              ) : !outboundWebhook.enabled ? (
+                gt("{host} · paused", { host: outboundWebhook.hostLabel ?? "webhook" })
+              ) : (
+                gt("{format} · {host}", {
+                  format: formatOutboundWebhookFormatLabel(outboundWebhook.format, gt),
+                  host: outboundWebhook.hostLabel ?? "webhook",
+                })
+              )}
+            </p>
+          </div>
+          <div className="-me-1.5 flex shrink-0 items-center gap-2">
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canEdit || busy}
+              onClick={() => setConfiguringWebhook(true)}
+            >
+              <WebhookIcon />
+              {outboundWebhook?.hasUrl ? <T>Configure</T> : <T>Connect</T>}
+            </Button>
+            {outboundWebhook?.hasUrl ? (
+              <Switch
+                checked={outboundWebhook.enabled}
+                disabled={!canEdit || busy}
+                aria-label={gt("Enable notifications webhook for this bot")}
+                onCheckedChange={() => void handleToggleOutboundWebhook()}
+              />
+            ) : null}
+          </div>
+        </li>
+
         {servers.map((server) => (
           <BotIntegrationRow
             key={server.id}
@@ -908,6 +980,13 @@ function BotIntegrations({
           environmentId={environmentId}
           bot={bot}
           onClose={() => setConfiguringTelegram(false)}
+        />
+      ) : null}
+      {configuringWebhook ? (
+        <BotOutboundWebhookDialog
+          environmentId={environmentId}
+          bot={bot}
+          onClose={() => setConfiguringWebhook(false)}
         />
       ) : null}
     </section>

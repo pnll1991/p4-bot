@@ -475,6 +475,62 @@ export const createComposioAppConnectLink = (input: {
     ),
   );
 
+async function removeComposioConnectedAccount(input: {
+  readonly token: string;
+  readonly authHeaderName?: string | null;
+  readonly connectedAccountId: string;
+  readonly composioApiBaseUrl?: string;
+}): Promise<{ readonly connectedAccountId: string }> {
+  if (!supportsComposioAppManagement(input.token, input.authHeaderName)) {
+    throw new BotMcpClientError({
+      message:
+        "Disconnecting apps from T3 Code requires a Composio Project API key (ak_... from dashboard.composio.dev).",
+    });
+  }
+  const connectedAccountId = input.connectedAccountId.trim();
+  if (!connectedAccountId) {
+    throw new BotMcpClientError({ message: "Connected account ID is required." });
+  }
+  const apiBaseUrl = (input.composioApiBaseUrl ?? COMPOSIO_API_BASE_URL).replace(/\/+$/, "");
+  const endpoint = `${apiBaseUrl}/api/v3/connected_accounts/${encodeURIComponent(connectedAccountId)}`;
+  // @effect-diagnostics-next-line globalFetch:off -- Direct Composio connected account deletion at the HTTP boundary.
+  const res = await fetch(endpoint, {
+    method: "DELETE",
+    headers: {
+      "x-api-key": input.token.trim(),
+    },
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  if (!res.ok && res.status !== 404) {
+    const detail = extractComposioErrorDetail(text);
+    throw new BotMcpClientError({
+      message: detail
+        ? `Could not disconnect Composio app (HTTP ${res.status}): ${detail}`
+        : `Could not disconnect Composio app (HTTP ${res.status}).`,
+    });
+  }
+  composioSessionCache.clear();
+  return { connectedAccountId };
+}
+
+export const deleteComposioConnectedAccount = (input: {
+  readonly token: string;
+  readonly authHeaderName?: string | null;
+  readonly connectedAccountId: string;
+  readonly composioApiBaseUrl?: string;
+}): Effect.Effect<{ readonly connectedAccountId: string }, BotMcpClientError> =>
+  Effect.tryPromise({
+    try: () => removeComposioConnectedAccount(input),
+    catch: (cause) =>
+      isBotMcpClientError(cause)
+        ? cause
+        : new BotMcpClientError({
+            message: cause instanceof Error ? cause.message : "Could not disconnect Composio app.",
+            cause,
+          }),
+  });
+
 interface JsonRpcResponse {
   readonly id?: string | number | null;
   readonly result?: Record<string, unknown>;

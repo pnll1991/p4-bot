@@ -2124,6 +2124,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:connect-composio-app",
       tag: WS_METHODS.botsConnectComposioApp,
     }),
+    disconnectBotComposioApp: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:disconnect-composio-app",
+      tag: WS_METHODS.botsDisconnectComposioApp,
+    }),
     setBotTelegramChannel: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bot:set-telegram-channel",
       tag: WS_METHODS.botsSetTelegramChannel,
@@ -2133,6 +2137,16 @@ export function createServerEnvironmentAtoms<R, E>(
     testBotTelegramChannel: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bot:test-telegram-channel",
       tag: WS_METHODS.botsTestTelegramChannel,
+    }),
+    setBotOutboundWebhook: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-outbound-webhook",
+      tag: WS_METHODS.botsSetOutboundWebhook,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    testBotOutboundWebhook: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:test-outbound-webhook",
+      tag: WS_METHODS.botsTestOutboundWebhook,
     }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
