@@ -67,6 +67,8 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.botsTestMcpServer,
       WS_METHODS.botsSetComposioConfig,
       WS_METHODS.botsConnectComposioApp,
+      WS_METHODS.botsSetTelegramChannel,
+      WS_METHODS.botsTestTelegramChannel,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }

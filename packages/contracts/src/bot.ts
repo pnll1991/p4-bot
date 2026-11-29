@@ -65,6 +65,40 @@ export const BotConnectComposioAppResult = Schema.Struct({
 });
 export type BotConnectComposioAppResult = typeof BotConnectComposioAppResult.Type;
 
+export const BotTelegramChannel = Schema.Struct({
+  enabled: Schema.Boolean,
+  hasBotToken: Schema.Boolean,
+  botUsername: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  chatId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  chatLabel: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  notifyOnWakes: Schema.Boolean,
+});
+export type BotTelegramChannel = typeof BotTelegramChannel.Type;
+
+export const BotSetTelegramChannelInput = Schema.Struct({
+  botId: BotId,
+  /** Omitted keeps the stored token; null or empty string disconnects Telegram from this bot. */
+  botToken: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(512)))),
+  /** Omitted keeps the stored chat; null or empty string clears pairing so the next /start pairs. */
+  chatId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
+  enabled: Schema.Boolean,
+  notifyOnWakes: Schema.Boolean,
+});
+export type BotSetTelegramChannelInput = typeof BotSetTelegramChannelInput.Type;
+
+export const BotTestTelegramChannelInput = Schema.Struct({
+  botId: BotId,
+  botToken: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(512)))),
+  chatId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
+});
+export type BotTestTelegramChannelInput = typeof BotTestTelegramChannelInput.Type;
+
+export const BotTestTelegramChannelResult = Schema.Struct({
+  botUsername: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  messageSent: Schema.Boolean,
+});
+export type BotTestTelegramChannelResult = typeof BotTestTelegramChannelResult.Type;
+
 export const BotMcpServerKind = Schema.Literals(["composio", "http"]);
 export type BotMcpServerKind = typeof BotMcpServerKind.Type;
 
@@ -135,6 +169,8 @@ export const Bot = Schema.Struct({
   composioToolkits: Schema.optional(
     Schema.Array(BotComposioToolkitSlug).check(Schema.isMaxLength(BOT_COMPOSIO_MAX_TOOLKITS)),
   ),
+  /** Optional 2-way Telegram bot channel bound to this bot. */
+  telegram: Schema.optional(BotTelegramChannel),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,

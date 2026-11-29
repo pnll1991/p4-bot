@@ -15,8 +15,11 @@ import {
   type BotMutationResult,
   type BotSetComposioConfigInput,
   type BotSetEnabledInput,
+  type BotSetTelegramChannelInput,
   type BotTestMcpServerInput,
   type BotTestMcpServerResult,
+  type BotTestTelegramChannelInput,
+  type BotTestTelegramChannelResult,
   type BotUpsertInput,
   type BotWakeInput,
   type BotWakeResult,
@@ -53,6 +56,7 @@ import {
   type RemoteMcpTool,
 } from "./BotMcpClient.ts";
 import { ensureBotSchema } from "./BotSchema.ts";
+import { telegramGetMe, telegramSendMessage } from "./BotTelegramClient.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
@@ -117,6 +121,18 @@ interface BotMcpServerRow {
   readonly toolkits?: ReadonlyArray<string>;
   readonly enabled: number;
   readonly sort_order: number;
+}
+
+export interface BotTelegramChannelRow {
+  readonly bot_id: string;
+  readonly bot_token: string;
+  readonly bot_username: string | null;
+  readonly chat_id: string | null;
+  readonly chat_label: string | null;
+  readonly enabled: number;
+  readonly notify_on_wakes: number;
+  readonly last_update_id: number;
+  readonly updated_at: string;
 }
 
 /** What wakes a bot, and the message it leaves in the bot's home thread. */
@@ -223,6 +239,35 @@ export class BotService extends Context.Service<
     readonly connectComposioApp: (
       input: BotConnectComposioAppInput,
     ) => Effect.Effect<BotConnectComposioAppResult, BotError>;
+    /** Configures or removes the 2-way Telegram channel for a bot. */
+    readonly setTelegramChannel: (
+      input: BotSetTelegramChannelInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Verifies a Telegram bot token and sends a test message when a chat is paired. */
+    readonly testTelegramChannel: (
+      input: BotTestTelegramChannelInput,
+    ) => Effect.Effect<BotTestTelegramChannelResult, BotError>;
+    /** Internal runtime read for the Telegram bridge. */
+    readonly listActiveTelegramChannels: () => Effect.Effect<
+      ReadonlyArray<BotTelegramChannelRow>,
+      BotError
+    >;
+    /** Internal runtime read of one bot's Telegram channel including its server-side token. */
+    readonly getTelegramChannelSecret: (
+      botId: BotId,
+    ) => Effect.Effect<BotTelegramChannelRow | null, BotError>;
+    /** Pairs a bot's Telegram channel to the owner's private chat and notifies live subscribers. */
+    readonly pairTelegramChat: (input: {
+      readonly botId: BotId;
+      readonly chatId: string;
+      readonly chatLabel: string;
+      readonly lastUpdateId: number;
+    }) => Effect.Effect<void, BotError>;
+    /** Persists the last processed Telegram update_id cursor without waking UI subscribers. */
+    readonly advanceTelegramUpdateOffset: (input: {
+      readonly botId: BotId;
+      readonly lastUpdateId: number;
+    }) => Effect.Effect<void, BotError>;
     /** Lists remote MCP tools configured on the bot owning `threadId`. */
     readonly listMcpToolsForThread: (input: {
       readonly threadId: ThreadId;
@@ -256,7 +301,11 @@ function botError(message: string, input?: { botId?: BotId; cause?: unknown }) {
 }
 
 const decodeRow = Effect.fnUntraced(
-  function* (row: BotRow, mcpRows: ReadonlyArray<BotMcpServerRow>) {
+  function* (
+    row: BotRow,
+    mcpRows: ReadonlyArray<BotMcpServerRow>,
+    telegramRow: BotTelegramChannelRow | undefined,
+  ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
       id: mcp.server_id,
@@ -273,6 +322,17 @@ const decodeRow = Effect.fnUntraced(
         : Option.getOrElse(decodeToolkitListJson(row.composio_toolkits_json), () => []).filter(
             (slug) => slug.trim().length > 0,
           );
+    const telegram =
+      telegramRow === undefined
+        ? undefined
+        : {
+            enabled: telegramRow.enabled === 1,
+            hasBotToken: telegramRow.bot_token.trim().length > 0,
+            ...(telegramRow.bot_username ? { botUsername: telegramRow.bot_username } : {}),
+            ...(telegramRow.chat_id ? { chatId: telegramRow.chat_id } : {}),
+            ...(telegramRow.chat_label ? { chatLabel: telegramRow.chat_label } : {}),
+            notifyOnWakes: telegramRow.notify_on_wakes === 1,
+          };
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -282,6 +342,7 @@ const decodeRow = Effect.fnUntraced(
       ...(mcpServers.length === 0 ? {} : { mcpServers }),
       ...(row.composio_enabled === 1 ? { composioEnabled: true } : {}),
       ...(composioToolkits.length === 0 ? {} : { composioToolkits }),
+      ...(telegram === undefined ? {} : { telegram }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -356,6 +417,19 @@ export const layer = Layer.effect(
       return grouped;
     });
 
+    const loadTelegramRowsForBots = Effect.fn("BotService.loadTelegramRowsForBots")(function* (
+      botIds: ReadonlyArray<string>,
+    ) {
+      const byBot = new Map<string, BotTelegramChannelRow>();
+      if (botIds.length === 0) return byBot;
+      const rows = yield* sql<BotTelegramChannelRow>`
+        SELECT * FROM bot_telegram_channels
+        WHERE bot_id IN ${sql.in(botIds)}
+      `.pipe(NodeSqliteClient.readOnly);
+      for (const row of rows) byBot.set(row.bot_id, row);
+      return byBot;
+    });
+
     const loadComposioConfigRow = Effect.fn("BotService.loadComposioConfigRow")(function* () {
       const rows = yield* sql<BotComposioConfigRow>`
         SELECT * FROM bot_composio_config WHERE singleton_id = 1
@@ -379,15 +453,19 @@ export const layer = Layer.effect(
       const rows = yield* listRows().pipe(
         Effect.mapError((cause) => botError("Could not list bots.", { cause })),
       );
-      const mcpByBot = yield* loadMcpRowsForBots(rows.map((row) => row.bot_id)).pipe(
+      const botIds = rows.map((row) => row.bot_id);
+      const mcpByBot = yield* loadMcpRowsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load bot integrations.", { cause })),
+      );
+      const telegramByBot = yield* loadTelegramRowsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load Telegram channels.", { cause })),
       );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
       );
       const bots = yield* Effect.forEach(
         rows,
-        (row) => decodeRow(row, mcpByBot.get(row.bot_id) ?? []),
+        (row) => decodeRow(row, mcpByBot.get(row.bot_id) ?? [], telegramByBot.get(row.bot_id)),
         { concurrency: 1 },
       );
       return { bots, composio: toPublicComposioConfig(composioRow) };
@@ -404,7 +482,12 @@ export const layer = Layer.effect(
           botError("Could not load bot integrations.", { botId: id, cause }),
         ),
       );
-      return yield* decodeRow(rows[0], mcpByBot.get(id) ?? []);
+      const telegramByBot = yield* loadTelegramRowsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load Telegram channel.", { botId: id, cause }),
+        ),
+      );
+      return yield* decodeRow(rows[0], mcpByBot.get(id) ?? [], telegramByBot.get(id));
     });
 
     const findByThread: BotService["Service"]["findByThread"] = Effect.fn(
@@ -415,10 +498,14 @@ export const layer = Layer.effect(
         Effect.mapError((cause) => botError("Could not load bot.", { cause })),
       );
       if (rows[0] === undefined) return null;
-      const mcpByBot = yield* loadMcpRowsForBots([rows[0].bot_id]).pipe(
+      const botId = rows[0].bot_id;
+      const mcpByBot = yield* loadMcpRowsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load bot integrations.", { cause })),
       );
-      return yield* decodeRow(rows[0], mcpByBot.get(rows[0].bot_id) ?? []);
+      const telegramByBot = yield* loadTelegramRowsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load Telegram channel.", { cause })),
+      );
+      return yield* decodeRow(rows[0], mcpByBot.get(botId) ?? [], telegramByBot.get(botId));
     });
 
     const load = Effect.fn("BotService.load")(function* (id: BotId) {
@@ -598,6 +685,7 @@ export const layer = Layer.effect(
             `;
             yield* sql`DELETE FROM bot_triggers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_mcp_servers WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -902,6 +990,169 @@ export const layer = Layer.effect(
       }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
     });
 
+    const getTelegramChannelSecret: BotService["Service"]["getTelegramChannelSecret"] = Effect.fn(
+      "BotService.getTelegramChannelSecret",
+    )(function* (botId) {
+      const rows = yield* sql<BotTelegramChannelRow>`
+        SELECT * FROM bot_telegram_channels WHERE bot_id = ${botId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not load Telegram channel.", { botId, cause })),
+      );
+      return rows[0] ?? null;
+    });
+
+    const listActiveTelegramChannels: BotService["Service"]["listActiveTelegramChannels"] =
+      Effect.fn("BotService.listActiveTelegramChannels")(function* () {
+        return yield* sql<BotTelegramChannelRow>`
+          SELECT c.* FROM bot_telegram_channels c
+          INNER JOIN bots b ON b.bot_id = c.bot_id
+          WHERE b.enabled = 1 AND c.enabled = 1 AND c.bot_token != ''
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) => botError("Could not list Telegram channels.", { cause })),
+        );
+      });
+
+    const setTelegramChannel: BotService["Service"]["setTelegramChannel"] = Effect.fn(
+      "BotService.setTelegramChannel",
+    )(function* (input) {
+      yield* load(input.botId);
+      const existing = yield* getTelegramChannelSecret(input.botId);
+
+      // Clearing botToken disconnects Telegram cleanly from this bot.
+      if (
+        input.botToken === null ||
+        (input.botToken !== undefined && input.botToken.trim() === "")
+      ) {
+        yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id = ${input.botId}`.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not remove Telegram channel.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      }
+
+      const nextToken = input.botToken?.trim() || existing?.bot_token?.trim() || "";
+      if (!nextToken) {
+        return yield* botError("Paste a Telegram bot token from @BotFather.", {
+          botId: input.botId,
+        });
+      }
+
+      const tokenChanged = existing === null || nextToken !== existing.bot_token;
+      let botUsername = existing?.bot_username ?? null;
+      if (tokenChanged || !botUsername) {
+        const identity = yield* telegramGetMe(nextToken).pipe(
+          Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })),
+        );
+        botUsername = identity.username;
+      }
+
+      const nextChatId =
+        input.chatId === undefined
+          ? (existing?.chat_id ?? null)
+          : input.chatId === null || input.chatId.trim() === ""
+            ? null
+            : input.chatId.trim();
+      const nextChatLabel =
+        nextChatId === null
+          ? null
+          : nextChatId === existing?.chat_id
+            ? (existing.chat_label ?? null)
+            : null;
+      const nextLastUpdateId = tokenChanged ? 0 : (existing?.last_update_id ?? 0);
+      const now = iso(yield* DateTime.now);
+
+      yield* sql`
+        INSERT INTO bot_telegram_channels (
+          bot_id, bot_token, bot_username, chat_id, chat_label,
+          enabled, notify_on_wakes, last_update_id, updated_at
+        ) VALUES (
+          ${input.botId}, ${nextToken}, ${botUsername}, ${nextChatId}, ${nextChatLabel},
+          ${input.enabled ? 1 : 0}, ${input.notifyOnWakes ? 1 : 0}, ${nextLastUpdateId}, ${now}
+        )
+        ON CONFLICT (bot_id) DO UPDATE SET
+          bot_token = excluded.bot_token,
+          bot_username = excluded.bot_username,
+          chat_id = excluded.chat_id,
+          chat_label = excluded.chat_label,
+          enabled = excluded.enabled,
+          notify_on_wakes = excluded.notify_on_wakes,
+          last_update_id = excluded.last_update_id,
+          updated_at = excluded.updated_at
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not save Telegram channel.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+      return { bot: yield* load(input.botId) };
+    });
+
+    const testTelegramChannel: BotService["Service"]["testTelegramChannel"] = Effect.fn(
+      "BotService.testTelegramChannel",
+    )(function* (input) {
+      const bot = yield* load(input.botId);
+      const existing = yield* getTelegramChannelSecret(input.botId);
+      const token = input.botToken?.trim() || existing?.bot_token?.trim() || "";
+      if (!token) {
+        return yield* botError("Paste a Telegram bot token first.", { botId: input.botId });
+      }
+      const identity = yield* telegramGetMe(token).pipe(
+        Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })),
+      );
+      const chatId =
+        input.chatId === undefined
+          ? (existing?.chat_id ?? null)
+          : input.chatId === null || input.chatId.trim() === ""
+            ? null
+            : input.chatId.trim();
+      let messageSent = false;
+      if (chatId) {
+        yield* telegramSendMessage({
+          token,
+          chatId,
+          text: `Connected to ${bot.name} in T3 Code.`,
+        }).pipe(Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })));
+        messageSent = true;
+      }
+      return { botUsername: identity.username, messageSent };
+    });
+
+    const pairTelegramChat: BotService["Service"]["pairTelegramChat"] = Effect.fn(
+      "BotService.pairTelegramChat",
+    )(function* (input) {
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        UPDATE bot_telegram_channels
+        SET chat_id = ${input.chatId},
+            chat_label = ${input.chatLabel},
+            last_update_id = MAX(last_update_id, ${input.lastUpdateId}),
+            updated_at = ${now}
+        WHERE bot_id = ${input.botId}
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not pair Telegram chat.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+    });
+
+    const advanceTelegramUpdateOffset: BotService["Service"]["advanceTelegramUpdateOffset"] =
+      Effect.fn("BotService.advanceTelegramUpdateOffset")(function* (input) {
+        yield* sql`
+          UPDATE bot_telegram_channels
+          SET last_update_id = MAX(last_update_id, ${input.lastUpdateId})
+          WHERE bot_id = ${input.botId}
+        `.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not update Telegram cursor.", { botId: input.botId, cause }),
+          ),
+        );
+      });
+
     const loadEnabledMcpForThread = Effect.fn("BotService.loadEnabledMcpForThread")(function* (
       threadId: ThreadId,
     ) {
@@ -1049,6 +1300,12 @@ export const layer = Layer.effect(
       setComposioConfig,
       listComposioApps,
       connectComposioApp,
+      setTelegramChannel,
+      testTelegramChannel,
+      listActiveTelegramChannels,
+      getTelegramChannelSecret,
+      pairTelegramChat,
+      advanceTelegramUpdateOffset,
       listMcpToolsForThread,
       callMcpToolForThread,
     });

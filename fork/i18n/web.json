@@ -48,8 +48,13 @@
     "1c19d18676815649": "Could not save integration",
     "df58b4bf16f5fe4e": "Remove \"{name}\"?",
     "cf3475ec9a38f1e3": "This bot will no longer be able to call its tools.",
+    "d96fb9d55f8a581d": "Could not update Telegram channel",
     "9527823346bd0dc5": "Limited to {apps}",
     "c2df0fac232ac590": "Enable Composio for this bot",
+    "1d5622a3fa018629": "@{username} · paused",
+    "75fd35251cc8c57f": "@{username} · Paired with {chat}",
+    "419b846f29bd3b91": "@{username} · Send /start in Telegram to pair",
+    "ef7d2f0ba9a17e51": "Enable Telegram for this bot",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} tools",
@@ -70,6 +75,10 @@
     "099c53f578c35abb": "Manage apps",
     "4dbfd0ee3d87bbcb": "All apps",
     "bc1811c5a492c382": "No apps connected yet. Click Manage apps to authorize Gmail, Slack, or GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Chat from your phone and receive schedule or webhook replies.",
+    "6e1cf7870eb5af9c": "Paused",
+    "c86cbdf8889a91b9": "Configure",
     "6ee13bb96820ed57": "Remove",
     "0ad3c50a4d7502cc": "Add integration",
     "5e283828a7cb1e21": "Edit integration",
@@ -80,6 +89,57 @@
     "aac413dedc121bdd": "Connect Composio or any Streamable HTTP MCP server so this bot can use external apps and tools.",
     "9f5c431d05e601fb": "Custom MCP",
     "a47e71d8fefd788c": "Paste a Consumer key (ck_...) or Project API key (ak_...). Project keys open a Tool Router session automatically.",
+    "8e5f5e0c107025dc": "Could not save Telegram settings",
+    "b166727562e316b6": "Bot token",
+    "1811358a4d52f903": "Paired chat ID",
+    "85392e70d140f78e": "Auto-pair on first /start message",
+    "323f107a887aed44": "Forward schedule and webhook replies",
+    "ed7b7b0063232c80": "Listen for Telegram messages",
+    "ad262ae897562c54": "Verified @{username} and sent a test message",
+    "ec8bc17976936c23": "Verified @{username} · send /start to pair your chat",
+    "7250fb02cf3f8c18": "Chat with this bot from Telegram on your phone and receive replies when schedules or webhooks wake it. Uses outbound HTTPS long-polling with no open ports.",
+    "7a6bb55ecc51cb0d": "Create a bot with /newbot and paste its token here.",
+    "e332e57bef4d442f": "Open @BotFather",
+    "c75f4d3fa108308a": "Disconnect Telegram",
+    "ec639e052a0c864d": "Telegram will be disconnected when you save.",
+    "8df0d9974de5813d": [
+      "Send /start to",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "in Telegram to pair your private chat."
+    ],
+    "c3038141be992205": "Open in Telegram",
+    "a29d584e100a6799": [
+      "Paired with",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Messages from other Telegram chats are ignored."
+    ],
+    "577af32c55fc98cc": "Leave blank to pair automatically on your first private /start message. Only the paired chat can wake this bot.",
+    "b26a7bda88ae765d": "Forward schedule and webhook replies",
+    "609f6cfb92ef14da": "Send the bot’s response to Telegram whenever a schedule or webhook wakes it.",
+    "36da3fa83b329d0d": "Listen for Telegram messages",
+    "7636c204e6ac20ff": "Pause polling without removing the token or paired chat.",
     "0deadb4000b39337": "Trigger is incomplete",
     "7287a791abe5af2a": "Add a name and what the bot should do.",
     "0196e498562a3ede": "Could not save trigger",
@@ -183,8 +243,13 @@
     "1c19d18676815649": "Integration konnte nicht gespeichert werden",
     "df58b4bf16f5fe4e": "„{name}“ entfernen?",
     "cf3475ec9a38f1e3": "Dieser Bot kann dessen Tools nicht mehr aufrufen.",
+    "d96fb9d55f8a581d": "Telegram-Kanal konnte nicht aktualisiert werden",
     "9527823346bd0dc5": "Beschränkt auf {apps}",
     "c2df0fac232ac590": "Composio für diesen Bot aktivieren",
+    "1d5622a3fa018629": "@{username} · pausiert",
+    "75fd35251cc8c57f": "@{username} · gekoppelt mit {chat}",
+    "419b846f29bd3b91": "@{username} · Sende /start in Telegram zum Koppeln",
+    "ef7d2f0ba9a17e51": "Telegram für diesen Bot aktivieren",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} Tools",
@@ -205,6 +270,10 @@
     "099c53f578c35abb": "Apps verwalten",
     "4dbfd0ee3d87bbcb": "Alle Apps",
     "bc1811c5a492c382": "Noch keine Apps verbunden. Klicke auf Apps verwalten, um Gmail, Slack oder GitHub zu autorisieren.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Chatte vom Handy und erhalte Antworten von Zeitplänen oder Webhooks.",
+    "6e1cf7870eb5af9c": "Pausiert",
+    "c86cbdf8889a91b9": "Konfigurieren",
     "6ee13bb96820ed57": "Entfernen",
     "0ad3c50a4d7502cc": "Integration hinzufügen",
     "5e283828a7cb1e21": "Integration bearbeiten",
@@ -215,6 +284,57 @@
     "aac413dedc121bdd": "Verbinde Composio oder einen beliebigen Streamable-HTTP-MCP-Server, damit dieser Bot externe Apps und Tools nutzen kann.",
     "9f5c431d05e601fb": "Eigener MCP",
     "a47e71d8fefd788c": "Füge einen Consumer-Schlüssel (ck_...) oder Projekt-API-Schlüssel (ak_...) ein. Projektschlüssel öffnen automatisch eine Tool-Router-Sitzung.",
+    "8e5f5e0c107025dc": "Telegram-Einstellungen konnten nicht gespeichert werden",
+    "b166727562e316b6": "Bot-Token",
+    "1811358a4d52f903": "Gekoppelte Chat-ID",
+    "85392e70d140f78e": "Automatisch beim ersten /start koppeln",
+    "323f107a887aed44": "Antworten von Zeitplänen und Webhooks weiterleiten",
+    "ed7b7b0063232c80": "Auf Telegram-Nachrichten hören",
+    "ad262ae897562c54": "@{username} bestätigt und Testnachricht gesendet",
+    "ec8bc17976936c23": "@{username} bestätigt · sende /start zum Koppeln",
+    "7250fb02cf3f8c18": "Chatte vom Handy über Telegram mit diesem Bot und erhalte Antworten, wenn Zeitpläne oder Webhooks ihn wecken. Nutzt ausgehendes HTTPS-Long-Polling ohne offene Ports.",
+    "7a6bb55ecc51cb0d": "Erstelle einen Bot mit /newbot und füge das Token hier ein.",
+    "e332e57bef4d442f": "@BotFather öffnen",
+    "c75f4d3fa108308a": "Telegram trennen",
+    "ec639e052a0c864d": "Telegram wird beim Speichern getrennt.",
+    "8df0d9974de5813d": [
+      "Sende /start an",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "in Telegram, um deinen privaten Chat zu koppeln."
+    ],
+    "c3038141be992205": "In Telegram öffnen",
+    "a29d584e100a6799": [
+      "Gekoppelt mit",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Nachrichten aus anderen Telegram-Chats werden ignoriert."
+    ],
+    "577af32c55fc98cc": "Leer lassen, um beim ersten privaten /start automatisch zu koppeln. Nur der gekoppelte Chat kann diesen Bot wecken.",
+    "b26a7bda88ae765d": "Antworten von Zeitplänen und Webhooks weiterleiten",
+    "609f6cfb92ef14da": "Sende die Antwort des Bots an Telegram, sobald ein Zeitplan oder Webhook ihn weckt.",
+    "36da3fa83b329d0d": "Auf Telegram-Nachrichten hören",
+    "7636c204e6ac20ff": "Polling pausieren, ohne das Token oder den gekoppelten Chat zu entfernen.",
     "0deadb4000b39337": "Auslöser ist unvollständig",
     "7287a791abe5af2a": "Gib einen Namen an und was der Bot tun soll.",
     "0196e498562a3ede": "Auslöser konnte nicht gespeichert werden",
@@ -318,8 +438,13 @@
     "1c19d18676815649": "No se pudo guardar la integración",
     "df58b4bf16f5fe4e": "¿Quitar \"{name}\"?",
     "cf3475ec9a38f1e3": "Este bot ya no podrá llamar a sus herramientas.",
+    "d96fb9d55f8a581d": "No se pudo actualizar el canal de Telegram",
     "9527823346bd0dc5": "Limitado a {apps}",
     "c2df0fac232ac590": "Activar Composio para este bot",
+    "1d5622a3fa018629": "@{username} · en pausa",
+    "75fd35251cc8c57f": "@{username} · vinculado con {chat}",
+    "419b846f29bd3b91": "@{username} · Envía /start en Telegram para vincular",
+    "ef7d2f0ba9a17e51": "Activar Telegram para este bot",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} herramientas",
@@ -340,6 +465,10 @@
     "099c53f578c35abb": "Administrar apps",
     "4dbfd0ee3d87bbcb": "Todas las apps",
     "bc1811c5a492c382": "Todavía no hay apps conectadas. Haz clic en Administrar apps para autorizar Gmail, Slack o GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Chatea desde tu teléfono y recibe respuestas de horarios o webhooks.",
+    "6e1cf7870eb5af9c": "En pausa",
+    "c86cbdf8889a91b9": "Configurar",
     "6ee13bb96820ed57": "Quitar",
     "0ad3c50a4d7502cc": "Agregar integración",
     "5e283828a7cb1e21": "Editar integración",
@@ -350,6 +479,57 @@
     "aac413dedc121bdd": "Conectá Composio o cualquier servidor MCP Streamable HTTP para que este bot use apps y herramientas externas.",
     "9f5c431d05e601fb": "MCP personalizado",
     "a47e71d8fefd788c": "Pega una clave Consumer (ck_...) o una clave API de proyecto (ak_...). Las claves de proyecto abren una sesión de Tool Router automáticamente.",
+    "8e5f5e0c107025dc": "No se pudo guardar la configuración de Telegram",
+    "b166727562e316b6": "Token del bot",
+    "1811358a4d52f903": "ID de chat vinculado",
+    "85392e70d140f78e": "Vincular automáticamente con el primer /start",
+    "323f107a887aed44": "Reenviar respuestas de horarios y webhooks",
+    "ed7b7b0063232c80": "Escuchar mensajes de Telegram",
+    "ad262ae897562c54": "@{username} verificado y mensaje de prueba enviado",
+    "ec8bc17976936c23": "@{username} verificado · envía /start para vincular tu chat",
+    "7250fb02cf3f8c18": "Chatea con este bot desde Telegram en tu teléfono y recibe respuestas cuando un horario o webhook lo despierte. Usa long-polling HTTPS saliente sin abrir puertos.",
+    "7a6bb55ecc51cb0d": "Crea un bot con /newbot y pega aquí su token.",
+    "e332e57bef4d442f": "Abrir @BotFather",
+    "c75f4d3fa108308a": "Desconectar Telegram",
+    "ec639e052a0c864d": "Telegram se desconectará al guardar.",
+    "8df0d9974de5813d": [
+      "Envía /start a",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "en Telegram para vincular tu chat privado."
+    ],
+    "c3038141be992205": "Abrir en Telegram",
+    "a29d584e100a6799": [
+      "Vinculado con",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Se ignoran los mensajes de otros chats de Telegram."
+    ],
+    "577af32c55fc98cc": "Déjalo vacío para vincular automáticamente con tu primer /start privado. Solo el chat vinculado puede despertar a este bot.",
+    "b26a7bda88ae765d": "Reenviar respuestas de horarios y webhooks",
+    "609f6cfb92ef14da": "Envía la respuesta del bot a Telegram cada vez que un horario o webhook lo despierte.",
+    "36da3fa83b329d0d": "Escuchar mensajes de Telegram",
+    "7636c204e6ac20ff": "Pausa la escucha sin eliminar el token ni el chat vinculado.",
     "0deadb4000b39337": "El disparador está incompleto",
     "7287a791abe5af2a": "Añade un nombre y lo que debe hacer el bot.",
     "0196e498562a3ede": "No se pudo guardar el disparador",
@@ -453,8 +633,13 @@
     "1c19d18676815649": "Impossible d'enregistrer l'intégration",
     "df58b4bf16f5fe4e": "Supprimer « {name} » ?",
     "cf3475ec9a38f1e3": "Ce bot ne pourra plus appeler ses outils.",
+    "d96fb9d55f8a581d": "Impossible de mettre à jour le canal Telegram",
     "9527823346bd0dc5": "Limité à {apps}",
     "c2df0fac232ac590": "Activer Composio pour ce bot",
+    "1d5622a3fa018629": "@{username} · en pause",
+    "75fd35251cc8c57f": "@{username} · associé à {chat}",
+    "419b846f29bd3b91": "@{username} · Envoyez /start dans Telegram pour associer",
+    "ef7d2f0ba9a17e51": "Activer Telegram pour ce bot",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} outils",
@@ -475,6 +660,10 @@
     "099c53f578c35abb": "Gérer les apps",
     "4dbfd0ee3d87bbcb": "Toutes les apps",
     "bc1811c5a492c382": "Aucune application connectée. Cliquez sur Gérer les apps pour autoriser Gmail, Slack ou GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Discutez depuis votre téléphone et recevez les réponses des tâches ou webhooks.",
+    "6e1cf7870eb5af9c": "En pause",
+    "c86cbdf8889a91b9": "Configurer",
     "6ee13bb96820ed57": "Supprimer",
     "0ad3c50a4d7502cc": "Ajouter une intégration",
     "5e283828a7cb1e21": "Modifier l'intégration",
@@ -485,6 +674,57 @@
     "aac413dedc121bdd": "Connectez Composio ou tout serveur MCP Streamable HTTP pour permettre à ce bot d'utiliser des apps et outils externes.",
     "9f5c431d05e601fb": "MCP personnalisé",
     "a47e71d8fefd788c": "Collez une clé Consumer (ck_...) ou une clé API de projet (ak_...). Les clés de projet ouvrent automatiquement une session Tool Router.",
+    "8e5f5e0c107025dc": "Impossible d’enregistrer les paramètres Telegram",
+    "b166727562e316b6": "Jeton du bot",
+    "1811358a4d52f903": "ID de chat associé",
+    "85392e70d140f78e": "Association auto au premier /start",
+    "323f107a887aed44": "Transférer les réponses des tâches et webhooks",
+    "ed7b7b0063232c80": "Écouter les messages Telegram",
+    "ad262ae897562c54": "@{username} vérifié et message de test envoyé",
+    "ec8bc17976936c23": "@{username} vérifié · envoyez /start pour associer votre chat",
+    "7250fb02cf3f8c18": "Discutez avec ce bot depuis Telegram sur votre téléphone et recevez ses réponses lorsqu’une tâche ou un webhook le réveille. Utilise du long-polling HTTPS sortant sans ouvrir de port.",
+    "7a6bb55ecc51cb0d": "Créez un bot avec /newbot et collez son jeton ici.",
+    "e332e57bef4d442f": "Ouvrir @BotFather",
+    "c75f4d3fa108308a": "Déconnecter Telegram",
+    "ec639e052a0c864d": "Telegram sera déconnecté lors de l’enregistrement.",
+    "8df0d9974de5813d": [
+      "Envoyez /start à",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "dans Telegram pour associer votre chat privé."
+    ],
+    "c3038141be992205": "Ouvrir dans Telegram",
+    "a29d584e100a6799": [
+      "Associé à",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Les messages provenant d’autres chats Telegram sont ignorés."
+    ],
+    "577af32c55fc98cc": "Laissez vide pour associer automatiquement dès votre premier /start privé. Seul le chat associé peut réveiller ce bot.",
+    "b26a7bda88ae765d": "Transférer les réponses des tâches et webhooks",
+    "609f6cfb92ef14da": "Envoie la réponse du bot sur Telegram dès qu’une tâche planifiée ou un webhook le réveille.",
+    "36da3fa83b329d0d": "Écouter les messages Telegram",
+    "7636c204e6ac20ff": "Met l’écoute en pause sans supprimer le jeton ni le chat associé.",
     "0deadb4000b39337": "Le déclencheur est incomplet",
     "7287a791abe5af2a": "Ajoutez un nom et ce que le bot doit faire.",
     "0196e498562a3ede": "Impossible d’enregistrer le déclencheur",
@@ -588,8 +828,13 @@
     "1c19d18676815649": "連携を保存できませんでした",
     "df58b4bf16f5fe4e": "「{name}」を削除しますか？",
     "cf3475ec9a38f1e3": "このボットはそのツールを呼び出せなくなります。",
+    "d96fb9d55f8a581d": "Telegramチャンネルを更新できませんでした",
     "9527823346bd0dc5": "{apps} に限定",
     "c2df0fac232ac590": "このボットでComposioを有効化",
+    "1d5622a3fa018629": "@{username} · 一時停止中",
+    "75fd35251cc8c57f": "@{username} · {chat} とペアリング済み",
+    "419b846f29bd3b91": "@{username} · Telegramで /start を送信してペアリング",
+    "ef7d2f0ba9a17e51": "このボットでTelegramを有効化",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} 個のツール",
@@ -610,6 +855,10 @@
     "099c53f578c35abb": "アプリを管理",
     "4dbfd0ee3d87bbcb": "すべてのアプリ",
     "bc1811c5a492c382": "接続済みのアプリはまだありません。「アプリを管理」をクリックしてGmail、Slack、GitHubを認可してください。",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "スマホからチャットし、スケジュールやWebhookの返信を受け取れます。",
+    "6e1cf7870eb5af9c": "一時停止中",
+    "c86cbdf8889a91b9": "設定",
     "6ee13bb96820ed57": "削除",
     "0ad3c50a4d7502cc": "連携を追加",
     "5e283828a7cb1e21": "連携を編集",
@@ -620,6 +869,57 @@
     "aac413dedc121bdd": "Composio または Streamable HTTP MCP サーバーを接続して、このボットから外部アプリやツールを使えるようにします。",
     "9f5c431d05e601fb": "カスタム MCP",
     "a47e71d8fefd788c": "Consumerキー（ck_...）またはプロジェクトAPIキー（ak_...）を貼り付けてください。プロジェクトキーは自動的にTool Routerセッションを開きます。",
+    "8e5f5e0c107025dc": "Telegram設定を保存できませんでした",
+    "b166727562e316b6": "ボットトークン",
+    "1811358a4d52f903": "ペアリング済みチャットID",
+    "85392e70d140f78e": "最初の /start で自動ペアリング",
+    "323f107a887aed44": "スケジュールとWebhookの返信を転送",
+    "ed7b7b0063232c80": "Telegramメッセージを受信",
+    "ad262ae897562c54": "@{username} を確認しテストメッセージを送信しました",
+    "ec8bc17976936c23": "@{username} を確認済み · /start を送信してペアリングしてください",
+    "7250fb02cf3f8c18": "スマホのTelegramからこのボットとチャットし、スケジュールやWebhook起動時の返信を受け取れます。ポート開放不要のHTTPSロングポーリングを使用します。",
+    "7a6bb55ecc51cb0d": "/newbot でボットを作成し、トークンをここに貼り付けてください。",
+    "e332e57bef4d442f": "@BotFather を開く",
+    "c75f4d3fa108308a": "Telegramを切断",
+    "ec639e052a0c864d": "保存するとTelegramが切断されます。",
+    "8df0d9974de5813d": [
+      "Telegramで",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "に /start を送信してプライベートチャットをペアリングしてください。"
+    ],
+    "c3038141be992205": "Telegramで開く",
+    "a29d584e100a6799": [
+      "ペアリング先:",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      "。他のTelegramチャットからのメッセージは無視されます。"
+    ],
+    "577af32c55fc98cc": "空のままにすると最初のプライベート /start で自動ペアリングされます。ペアリングされたチャットのみがこのボットを起動できます。",
+    "b26a7bda88ae765d": "スケジュールとWebhookの返信を転送",
+    "609f6cfb92ef14da": "スケジュールやWebhookがボットを起動するたびに返信をTelegramへ送信します。",
+    "36da3fa83b329d0d": "Telegramメッセージを受信",
+    "7636c204e6ac20ff": "トークンやペアリングを維持したまま受信を一時停止します。",
     "0deadb4000b39337": "トリガーの設定が未完了です",
     "7287a791abe5af2a": "名前と、ボットにさせたいことを追加してください。",
     "0196e498562a3ede": "トリガーを保存できませんでした",
@@ -721,8 +1021,13 @@
     "1c19d18676815649": "연동을 저장할 수 없습니다",
     "df58b4bf16f5fe4e": "\"{name}\"을(를) 제거할까요?",
     "cf3475ec9a38f1e3": "이 봇은 더 이상 해당 도구를 호출할 수 없습니다.",
+    "d96fb9d55f8a581d": "Telegram 채널을 업데이트할 수 없습니다",
     "9527823346bd0dc5": "{apps}(으)로 제한됨",
     "c2df0fac232ac590": "이 봇에서 Composio 활성화",
+    "1d5622a3fa018629": "@{username} · 일시중지됨",
+    "75fd35251cc8c57f": "@{username} · {chat}에 연결됨",
+    "419b846f29bd3b91": "@{username} · Telegram에서 /start를 보내 연결",
+    "ef7d2f0ba9a17e51": "이 봇에서 Telegram 활성화",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "도구 {count}개",
@@ -743,6 +1048,10 @@
     "099c53f578c35abb": "앱 관리",
     "4dbfd0ee3d87bbcb": "모든 앱",
     "bc1811c5a492c382": "아직 연결된 앱이 없습니다. 앱 관리를 클릭해 Gmail, Slack 또는 GitHub를 승인하세요.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "휴대폰에서 채팅하고 예약 작업이나 웹훅 응답을 받으세요.",
+    "6e1cf7870eb5af9c": "일시중지됨",
+    "c86cbdf8889a91b9": "설정",
     "6ee13bb96820ed57": "제거",
     "0ad3c50a4d7502cc": "연동 추가",
     "5e283828a7cb1e21": "연동 편집",
@@ -753,6 +1062,57 @@
     "aac413dedc121bdd": "Composio 또는 Streamable HTTP MCP 서버를 연결해 이 봇이 외부 앱과 도구를 사용하도록 합니다.",
     "9f5c431d05e601fb": "사용자 지정 MCP",
     "a47e71d8fefd788c": "Consumer 키(ck_...) 또는 프로젝트 API 키(ak_...)를 붙여넣으세요. 프로젝트 키는 Tool Router 세션을 자동으로 엽니다.",
+    "8e5f5e0c107025dc": "Telegram 설정을 저장할 수 없습니다",
+    "b166727562e316b6": "봇 토큰",
+    "1811358a4d52f903": "연결된 채팅 ID",
+    "85392e70d140f78e": "첫 /start 메시지로 자동 연결",
+    "323f107a887aed44": "예약 및 웹훅 응답 전달",
+    "ed7b7b0063232c80": "Telegram 메시지 수신",
+    "ad262ae897562c54": "@{username} 확인 및 테스트 메시지 전송 완료",
+    "ec8bc17976936c23": "@{username} 확인됨 · /start를 보내 채팅을 연결하세요",
+    "7250fb02cf3f8c18": "휴대폰 Telegram에서 이 봇과 채팅하고 예약 작업이나 웹훅이 봇을 깨울 때 응답을 받으세요. 포트 개방 없이 아웃바운드 HTTPS 롱폴링을 사용합니다.",
+    "7a6bb55ecc51cb0d": "/newbot으로 봇을 만들고 토큰을 여기에 붙여넣으세요.",
+    "e332e57bef4d442f": "@BotFather 열기",
+    "c75f4d3fa108308a": "Telegram 연결 해제",
+    "ec639e052a0c864d": "저장하면 Telegram 연결이 해제됩니다.",
+    "8df0d9974de5813d": [
+      "Telegram에서",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "에게 /start를 보내 개인 채팅을 연결하세요."
+    ],
+    "c3038141be992205": "Telegram에서 열기",
+    "a29d584e100a6799": [
+      "연결됨:",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". 다른 Telegram 채팅의 메시지는 무시됩니다."
+    ],
+    "577af32c55fc98cc": "비워 두면 첫 개인 /start 메시지로 자동 연결됩니다. 연결된 채팅만 이 봇을 깨울 수 있습니다.",
+    "b26a7bda88ae765d": "예약 및 웹훅 응답 전달",
+    "609f6cfb92ef14da": "예약 작업이나 웹훅이 봇을 깨울 때마다 응답을 Telegram으로 보냅니다.",
+    "36da3fa83b329d0d": "Telegram 메시지 수신",
+    "7636c204e6ac20ff": "토큰이나 연결된 채팅을 삭제하지 않고 폴링을 일시중지합니다.",
     "0deadb4000b39337": "트리거 설정이 완료되지 않았습니다",
     "7287a791abe5af2a": "이름과 봇이 해야 할 일을 추가하세요.",
     "0196e498562a3ede": "트리거를 저장할 수 없습니다",
@@ -856,8 +1216,13 @@
     "1c19d18676815649": "Nie udało się zapisać integracji",
     "df58b4bf16f5fe4e": "Usunąć „{name}”?",
     "cf3475ec9a38f1e3": "Ten bot nie będzie już mógł wywoływać jej narzędzi.",
+    "d96fb9d55f8a581d": "Nie udało się zaktualizować kanału Telegram",
     "9527823346bd0dc5": "Ograniczone do {apps}",
     "c2df0fac232ac590": "Włącz Composio dla tego bota",
+    "1d5622a3fa018629": "@{username} · wstrzymany",
+    "75fd35251cc8c57f": "@{username} · sparowany z {chat}",
+    "419b846f29bd3b91": "@{username} · Wyślij /start w Telegramie, aby sparować",
+    "ef7d2f0ba9a17e51": "Włącz Telegram dla tego bota",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} narzędzi",
@@ -878,6 +1243,10 @@
     "099c53f578c35abb": "Zarządzaj aplikacjami",
     "4dbfd0ee3d87bbcb": "Wszystkie aplikacje",
     "bc1811c5a492c382": "Brak połączonych aplikacji. Kliknij Zarządzaj aplikacjami, aby autoryzować Gmaila, Slacka lub GitHuba.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Rozmawiaj z telefonu i odbieraj odpowiedzi z harmonogramów lub webhooków.",
+    "6e1cf7870eb5af9c": "Wstrzymany",
+    "c86cbdf8889a91b9": "Konfiguruj",
     "6ee13bb96820ed57": "Usuń",
     "0ad3c50a4d7502cc": "Dodaj integrację",
     "5e283828a7cb1e21": "Edytuj integrację",
@@ -888,6 +1257,57 @@
     "aac413dedc121bdd": "Połącz Composio lub dowolny serwer MCP Streamable HTTP, aby ten bot mógł korzystać z zewnętrznych aplikacji i narzędzi.",
     "9f5c431d05e601fb": "Własny MCP",
     "a47e71d8fefd788c": "Wklej klucz Consumer (ck_...) lub klucz API projektu (ak_...). Klucze projektu automatycznie otwierają sesję Tool Router.",
+    "8e5f5e0c107025dc": "Nie udało się zapisać ustawień Telegrama",
+    "b166727562e316b6": "Token bota",
+    "1811358a4d52f903": "ID sparowanego czatu",
+    "85392e70d140f78e": "Automatyczne parowanie po pierwszym /start",
+    "323f107a887aed44": "Przekazuj odpowiedzi z harmonogramów i webhooków",
+    "ed7b7b0063232c80": "Nasłuchuj wiadomości z Telegrama",
+    "ad262ae897562c54": "Zweryfikowano @{username} i wysłano wiadomość testową",
+    "ec8bc17976936c23": "Zweryfikowano @{username} · wyślij /start, aby sparować czat",
+    "7250fb02cf3f8c18": "Rozmawiaj z tym botem przez Telegram na telefonie i odbieraj odpowiedzi po uruchomieniu przez harmonogram lub webhook. Używa wychodzącego HTTPS long-polling bez otwierania portów.",
+    "7a6bb55ecc51cb0d": "Utwórz bota przez /newbot i wklej tutaj jego token.",
+    "e332e57bef4d442f": "Otwórz @BotFather",
+    "c75f4d3fa108308a": "Rozłącz Telegram",
+    "ec639e052a0c864d": "Telegram zostanie rozłączony po zapisaniu.",
+    "8df0d9974de5813d": [
+      "Wyślij /start do",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "w Telegramie, aby sparować prywatny czat."
+    ],
+    "c3038141be992205": "Otwórz w Telegramie",
+    "a29d584e100a6799": [
+      "Sparowano z",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Wiadomości z innych czatów Telegrama są ignorowane."
+    ],
+    "577af32c55fc98cc": "Pozostaw puste, aby automatycznie sparować przy pierwszym prywatnym /start. Tylko sparowany czat może wybudzać tego bota.",
+    "b26a7bda88ae765d": "Przekazuj odpowiedzi z harmonogramów i webhooków",
+    "609f6cfb92ef14da": "Wysyła odpowiedź bota na Telegram zawsze, gdy wybudzi go harmonogram lub webhook.",
+    "36da3fa83b329d0d": "Nasłuchuj wiadomości z Telegrama",
+    "7636c204e6ac20ff": "Wstrzymaj odbieranie bez usuwania tokena ani sparowanego czatu.",
     "0deadb4000b39337": "Wyzwalacz jest niekompletny",
     "7287a791abe5af2a": "Dodaj nazwę i to, co bot ma zrobić.",
     "0196e498562a3ede": "Nie udało się zapisać wyzwalacza",
@@ -991,8 +1411,13 @@
     "1c19d18676815649": "Não foi possível salvar a integração",
     "df58b4bf16f5fe4e": "Remover \"{name}\"?",
     "cf3475ec9a38f1e3": "Este bot não poderá mais chamar suas ferramentas.",
+    "d96fb9d55f8a581d": "Não foi possível atualizar o canal do Telegram",
     "9527823346bd0dc5": "Limitado a {apps}",
     "c2df0fac232ac590": "Ativar Composio para este bot",
+    "1d5622a3fa018629": "@{username} · pausado",
+    "75fd35251cc8c57f": "@{username} · pareado com {chat}",
+    "419b846f29bd3b91": "@{username} · Envie /start no Telegram para parear",
+    "ef7d2f0ba9a17e51": "Ativar Telegram para este bot",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} ferramentas",
@@ -1013,6 +1438,10 @@
     "099c53f578c35abb": "Gerenciar apps",
     "4dbfd0ee3d87bbcb": "Todos os apps",
     "bc1811c5a492c382": "Nenhum app conectado ainda. Clique em Gerenciar apps para autorizar Gmail, Slack ou GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Converse pelo celular e receba respostas de agendamentos ou webhooks.",
+    "6e1cf7870eb5af9c": "Pausado",
+    "c86cbdf8889a91b9": "Configurar",
     "6ee13bb96820ed57": "Remover",
     "0ad3c50a4d7502cc": "Adicionar integração",
     "5e283828a7cb1e21": "Editar integração",
@@ -1023,6 +1452,57 @@
     "aac413dedc121bdd": "Conecte o Composio ou qualquer servidor MCP Streamable HTTP para este bot usar apps e ferramentas externas.",
     "9f5c431d05e601fb": "MCP personalizado",
     "a47e71d8fefd788c": "Cole uma chave Consumer (ck_...) ou uma chave de API de projeto (ak_...). Chaves de projeto abrem uma sessão do Tool Router automaticamente.",
+    "8e5f5e0c107025dc": "Não foi possível salvar as configurações do Telegram",
+    "b166727562e316b6": "Token do bot",
+    "1811358a4d52f903": "ID do chat pareado",
+    "85392e70d140f78e": "Parear automaticamente no primeiro /start",
+    "323f107a887aed44": "Encaminhar respostas de agendamentos e webhooks",
+    "ed7b7b0063232c80": "Ouvir mensagens do Telegram",
+    "ad262ae897562c54": "@{username} verificado e mensagem de teste enviada",
+    "ec8bc17976936c23": "@{username} verificado · envie /start para parear seu chat",
+    "7250fb02cf3f8c18": "Converse com este bot pelo Telegram no celular e receba respostas quando agendamentos ou webhooks o acordarem. Usa long-polling HTTPS de saída sem abrir portas.",
+    "7a6bb55ecc51cb0d": "Crie um bot com /newbot e cole o token aqui.",
+    "e332e57bef4d442f": "Abrir @BotFather",
+    "c75f4d3fa108308a": "Desconectar Telegram",
+    "ec639e052a0c864d": "O Telegram será desconectado ao salvar.",
+    "8df0d9974de5813d": [
+      "Envie /start para",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "no Telegram para parear seu chat privado."
+    ],
+    "c3038141be992205": "Abrir no Telegram",
+    "a29d584e100a6799": [
+      "Pareado com",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Mensagens de outros chats do Telegram são ignoradas."
+    ],
+    "577af32c55fc98cc": "Deixe em branco para parear automaticamente na primeira mensagem privada /start. Somente o chat pareado pode acordar este bot.",
+    "b26a7bda88ae765d": "Encaminhar respostas de agendamentos e webhooks",
+    "609f6cfb92ef14da": "Envia a resposta do bot ao Telegram sempre que um agendamento ou webhook o acordar.",
+    "36da3fa83b329d0d": "Ouvir mensagens do Telegram",
+    "7636c204e6ac20ff": "Pausa a escuta sem remover o token ou o chat pareado.",
     "0deadb4000b39337": "O gatilho está incompleto",
     "7287a791abe5af2a": "Adicione um nome e o que o bot deve fazer.",
     "0196e498562a3ede": "Não foi possível salvar o gatilho",
@@ -1126,8 +1606,13 @@
     "1c19d18676815649": "Не удалось сохранить интеграцию",
     "df58b4bf16f5fe4e": "Удалить «{name}»?",
     "cf3475ec9a38f1e3": "Этот бот больше не сможет вызывать её инструменты.",
+    "d96fb9d55f8a581d": "Не удалось обновить канал Telegram",
     "9527823346bd0dc5": "Ограничено: {apps}",
     "c2df0fac232ac590": "Включить Composio для этого бота",
+    "1d5622a3fa018629": "@{username} · на паузе",
+    "75fd35251cc8c57f": "@{username} · привязан к {chat}",
+    "419b846f29bd3b91": "@{username} · Отправьте /start в Telegram для привязки",
+    "ef7d2f0ba9a17e51": "Включить Telegram для этого бота",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} инстр.",
@@ -1148,6 +1633,10 @@
     "099c53f578c35abb": "Управление приложениями",
     "4dbfd0ee3d87bbcb": "Все приложения",
     "bc1811c5a492c382": "Пока нет подключённых приложений. Нажмите «Управление приложениями», чтобы авторизовать Gmail, Slack или GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Общайтесь с телефона и получайте ответы по расписанию или вебхукам.",
+    "6e1cf7870eb5af9c": "На паузе",
+    "c86cbdf8889a91b9": "Настроить",
     "6ee13bb96820ed57": "Удалить",
     "0ad3c50a4d7502cc": "Добавить интеграцию",
     "5e283828a7cb1e21": "Изменить интеграцию",
@@ -1158,6 +1647,57 @@
     "aac413dedc121bdd": "Подключите Composio или любой MCP-сервер Streamable HTTP, чтобы бот мог работать с внешними приложениями и инструментами.",
     "9f5c431d05e601fb": "Свой MCP",
     "a47e71d8fefd788c": "Вставьте ключ Consumer (ck_...) или API-ключ проекта (ak_...). Ключи проекта автоматически открывают сессию Tool Router.",
+    "8e5f5e0c107025dc": "Не удалось сохранить настройки Telegram",
+    "b166727562e316b6": "Токен бота",
+    "1811358a4d52f903": "ID привязанного чата",
+    "85392e70d140f78e": "Автопривязка по первому /start",
+    "323f107a887aed44": "Пересылать ответы от расписаний и вебхуков",
+    "ed7b7b0063232c80": "Принимать сообщения из Telegram",
+    "ad262ae897562c54": "@{username} проверен, тестовое сообщение отправлено",
+    "ec8bc17976936c23": "@{username} проверен · отправьте /start для привязки чата",
+    "7250fb02cf3f8c18": "Общайтесь с этим ботом из Telegram на телефоне и получайте ответы при запуске по расписанию или вебхуку. Использует исходящий HTTPS long-polling без открытия портов.",
+    "7a6bb55ecc51cb0d": "Создайте бота командой /newbot и вставьте токен сюда.",
+    "e332e57bef4d442f": "Открыть @BotFather",
+    "c75f4d3fa108308a": "Отключить Telegram",
+    "ec639e052a0c864d": "Telegram будет отключён после сохранения.",
+    "8df0d9974de5813d": [
+      "Отправьте /start боту",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "в Telegram, чтобы привязать личный чат."
+    ],
+    "c3038141be992205": "Открыть в Telegram",
+    "a29d584e100a6799": [
+      "Привязан к",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Сообщения из других чатов Telegram игнорируются."
+    ],
+    "577af32c55fc98cc": "Оставьте пустым для автоматической привязки по первому личному /start. Только привязанный чат может запускать этого бота.",
+    "b26a7bda88ae765d": "Пересылать ответы от расписаний и вебхуков",
+    "609f6cfb92ef14da": "Отправляет ответ бота в Telegram каждый раз, когда его запускает расписание или вебхук.",
+    "36da3fa83b329d0d": "Принимать сообщения из Telegram",
+    "7636c204e6ac20ff": "Приостановить опрос без удаления токена и привязанного чата.",
     "0deadb4000b39337": "Триггер не настроен до конца",
     "7287a791abe5af2a": "Добавьте имя и то, что должен делать бот.",
     "0196e498562a3ede": "Не удалось сохранить триггер",
@@ -1261,8 +1801,13 @@
     "1c19d18676815649": "Kunde inte spara integrationen",
     "df58b4bf16f5fe4e": "Ta bort \"{name}\"?",
     "cf3475ec9a38f1e3": "Den här boten kan inte längre anropa dess verktyg.",
+    "d96fb9d55f8a581d": "Kunde inte uppdatera Telegram-kanalen",
     "9527823346bd0dc5": "Begränsad till {apps}",
     "c2df0fac232ac590": "Aktivera Composio för denna bot",
+    "1d5622a3fa018629": "@{username} · pausad",
+    "75fd35251cc8c57f": "@{username} · kopplad till {chat}",
+    "419b846f29bd3b91": "@{username} · Skicka /start i Telegram för att koppla",
+    "ef7d2f0ba9a17e51": "Aktivera Telegram för denna bot",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} verktyg",
@@ -1283,6 +1828,10 @@
     "099c53f578c35abb": "Hantera appar",
     "4dbfd0ee3d87bbcb": "Alla appar",
     "bc1811c5a492c382": "Inga appar anslutna ännu. Klicka på Hantera appar för att auktorisera Gmail, Slack eller GitHub.",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "Chatta från mobilen och få svar från scheman eller webhooks.",
+    "6e1cf7870eb5af9c": "Pausad",
+    "c86cbdf8889a91b9": "Konfigurera",
     "6ee13bb96820ed57": "Ta bort",
     "0ad3c50a4d7502cc": "Lägg till integration",
     "5e283828a7cb1e21": "Redigera integration",
@@ -1293,6 +1842,57 @@
     "aac413dedc121bdd": "Anslut Composio eller valfri Streamable HTTP MCP-server så att boten kan använda externa appar och verktyg.",
     "9f5c431d05e601fb": "Anpassad MCP",
     "a47e71d8fefd788c": "Klistra in en Consumer-nyckel (ck_...) eller en projekt-API-nyckel (ak_...). Projektnycklar öppnar automatiskt en Tool Router-session.",
+    "8e5f5e0c107025dc": "Kunde inte spara Telegram-inställningar",
+    "b166727562e316b6": "Bot-token",
+    "1811358a4d52f903": "Kopplat chatt-ID",
+    "85392e70d140f78e": "Koppla automatiskt vid första /start",
+    "323f107a887aed44": "Vidarebefordra svar från scheman och webhooks",
+    "ed7b7b0063232c80": "Lyssna efter Telegram-meddelanden",
+    "ad262ae897562c54": "@{username} verifierad och testmeddelande skickat",
+    "ec8bc17976936c23": "@{username} verifierad · skicka /start för att koppla din chatt",
+    "7250fb02cf3f8c18": "Chatta med denna bot från Telegram i mobilen och få svar när scheman eller webhooks väcker den. Använder utgående HTTPS long-polling utan öppna portar.",
+    "7a6bb55ecc51cb0d": "Skapa en bot med /newbot och klistra in dess token här.",
+    "e332e57bef4d442f": "Öppna @BotFather",
+    "c75f4d3fa108308a": "Koppla från Telegram",
+    "ec639e052a0c864d": "Telegram kopplas från när du sparar.",
+    "8df0d9974de5813d": [
+      "Skicka /start till",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "i Telegram för att koppla din privata chatt."
+    ],
+    "c3038141be992205": "Öppna i Telegram",
+    "a29d584e100a6799": [
+      "Kopplad till",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      ". Meddelanden från andra Telegram-chattar ignoreras."
+    ],
+    "577af32c55fc98cc": "Lämna tomt för att koppla automatiskt vid ditt första privata /start. Bara den kopplade chatten kan väcka denna bot.",
+    "b26a7bda88ae765d": "Vidarebefordra svar från scheman och webhooks",
+    "609f6cfb92ef14da": "Skicka botens svar till Telegram varje gång ett schema eller en webhook väcker den.",
+    "36da3fa83b329d0d": "Lyssna efter Telegram-meddelanden",
+    "7636c204e6ac20ff": "Pausa polling utan att ta bort token eller kopplad chatt.",
     "0deadb4000b39337": "Utlösaren är ofullständig",
     "7287a791abe5af2a": "Lägg till ett namn och vad boten ska göra.",
     "0196e498562a3ede": "Det gick inte att spara utlösaren",
@@ -1396,8 +1996,13 @@
     "1c19d18676815649": "无法保存集成",
     "df58b4bf16f5fe4e": "要移除“{name}”吗？",
     "cf3475ec9a38f1e3": "此机器人将无法再调用其工具。",
+    "d96fb9d55f8a581d": "无法更新 Telegram 频道",
     "9527823346bd0dc5": "仅限 {apps}",
     "c2df0fac232ac590": "为此机器人启用 Composio",
+    "1d5622a3fa018629": "@{username} · 已暂停",
+    "75fd35251cc8c57f": "@{username} · 已绑定 {chat}",
+    "419b846f29bd3b91": "@{username} · 在 Telegram 发送 /start 进行绑定",
+    "ef7d2f0ba9a17e51": "为此机器人启用 Telegram",
     "703c6636ed5aada4": "Composio",
     "36a410dfbf4dda56": "MCP",
     "464010ee13105dcc": "{count} 个工具",
@@ -1418,6 +2023,10 @@
     "099c53f578c35abb": "管理应用",
     "4dbfd0ee3d87bbcb": "全部应用",
     "bc1811c5a492c382": "尚未连接任何应用。点击“管理应用”以授权 Gmail、Slack 或 GitHub。",
+    "992c399ae0c7f012": "Telegram",
+    "34b48768e348d287": "在手机上直接聊天，并接收定时任务或 Webhook 的回复。",
+    "6e1cf7870eb5af9c": "已暂停",
+    "c86cbdf8889a91b9": "配置",
     "6ee13bb96820ed57": "移除",
     "0ad3c50a4d7502cc": "添加集成",
     "5e283828a7cb1e21": "编辑集成",
@@ -1428,6 +2037,57 @@
     "aac413dedc121bdd": "连接 Composio 或任意 Streamable HTTP MCP 服务器，让此机器人使用外部应用和工具。",
     "9f5c431d05e601fb": "自定义 MCP",
     "a47e71d8fefd788c": "粘贴 Consumer 密钥（ck_...）或项目 API 密钥（ak_...）。项目密钥会自动打开 Tool Router 会话。",
+    "8e5f5e0c107025dc": "无法保存 Telegram 设置",
+    "b166727562e316b6": "机器人 Token",
+    "1811358a4d52f903": "已绑定的 Chat ID",
+    "85392e70d140f78e": "收到首个 /start 时自动绑定",
+    "323f107a887aed44": "转发定时任务和 Webhook 回复",
+    "ed7b7b0063232c80": "监听 Telegram 消息",
+    "ad262ae897562c54": "已验证 @{username} 并发送测试消息",
+    "ec8bc17976936c23": "已验证 @{username} · 发送 /start 绑定你的聊天",
+    "7250fb02cf3f8c18": "在手机 Telegram 中与此机器人对话，并在定时任务或 Webhook 唤醒它时接收回复。采用出站 HTTPS 长轮询，无需开放端口。",
+    "7a6bb55ecc51cb0d": "使用 /newbot 创建机器人并将 Token 粘贴到此处。",
+    "e332e57bef4d442f": "打开 @BotFather",
+    "c75f4d3fa108308a": "断开 Telegram",
+    "ec639e052a0c864d": "保存后将断开 Telegram 连接。",
+    "8df0d9974de5813d": [
+      "在 Telegram 中向",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": [
+          "@",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      " ",
+      "发送 /start 以绑定你的私聊。"
+    ],
+    "c3038141be992205": "在 Telegram 中打开",
+    "a29d584e100a6799": [
+      "已绑定",
+      " ",
+      {
+        "t": "strong",
+        "i": 1,
+        "c": {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        }
+      },
+      "。来自其他 Telegram 聊天的消息将被忽略。"
+    ],
+    "577af32c55fc98cc": "留空即可在首次私聊发送 /start 时自动绑定。只有已绑定的聊天才能唤醒此机器人。",
+    "b26a7bda88ae765d": "转发定时任务和 Webhook 回复",
+    "609f6cfb92ef14da": "每当定时任务或 Webhook 唤醒机器人时，将其回复发送到 Telegram。",
+    "36da3fa83b329d0d": "监听 Telegram 消息",
+    "7636c204e6ac20ff": "暂停轮询，但不移除 Token 或已绑定的聊天。",
     "0deadb4000b39337": "触发器尚未设置完整",
     "7287a791abe5af2a": "请添加名称以及机器人应执行的操作。",
     "0196e498562a3ede": "无法保存触发器",

@@ -487,8 +487,11 @@ import {
   BotMutationResult,
   BotSetComposioConfigInput,
   BotSetEnabledInput,
+  BotSetTelegramChannelInput,
   BotTestMcpServerInput,
   BotTestMcpServerResult,
+  BotTestTelegramChannelInput,
+  BotTestTelegramChannelResult,
   BotUpsertInput,
   BotWakeInput,
   BotWakeResult,
@@ -712,6 +715,8 @@ export const WS_METHODS = {
   botsSetComposioConfig: "bots.setComposioConfig",
   botsListComposioApps: "bots.listComposioApps",
   botsConnectComposioApp: "bots.connectComposioApp",
+  botsSetTelegramChannel: "bots.setTelegramChannel",
+  botsTestTelegramChannel: "bots.testTelegramChannel",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2577,6 +2582,18 @@ const WsBotsConnectComposioAppRpc = Rpc.make(WS_METHODS.botsConnectComposioApp, 
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsSetTelegramChannelRpc = Rpc.make(WS_METHODS.botsSetTelegramChannel, {
+  payload: BotSetTelegramChannelInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsTestTelegramChannelRpc = Rpc.make(WS_METHODS.botsTestTelegramChannel, {
+  payload: BotTestTelegramChannelInput,
+  success: BotTestTelegramChannelResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2777,6 +2794,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSetComposioConfigRpc,
   WsBotsListComposioAppsRpc,
   WsBotsConnectComposioAppRpc,
+  WsBotsSetTelegramChannelRpc,
+  WsBotsTestTelegramChannelRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
