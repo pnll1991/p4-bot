@@ -35,6 +35,7 @@ import {
   PlayIcon,
   PlugIcon,
   PlusIcon,
+  SendIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -65,6 +66,7 @@ import { botTriggers } from "./bots.logic";
 import { BotMcpDialog } from "./BotMcpDialog";
 import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
+import { BotTelegramDialog } from "./BotTelegramDialog";
 import { BotTriggerDialog } from "./BotTriggerDialog";
 
 interface BotDraft {
@@ -560,13 +562,18 @@ function BotIntegrations({
   const gt = useGT();
   const [editor, setEditor] = useState<{ readonly server: BotMcpServer | null } | null>(null);
   const [configuringComposio, setConfiguringComposio] = useState(false);
+  const [configuringTelegram, setConfiguringTelegram] = useState(false);
   const [busy, setBusy] = useState(false);
   const [connectedApps, setConnectedApps] = useState<ReadonlyArray<BotComposioApp>>([]);
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot mcp save" });
+  const setTelegramChannel = useAtomCommand(serverEnvironment.setBotTelegramChannel, {
+    label: "bot telegram toggle",
+  });
   const listComposioApps = useAtomCommand(serverEnvironment.listBotComposioApps, {
     label: "bot editor composio apps",
   });
   const servers = bot.mcpServers ?? [];
+  const telegram = bot.telegram;
   const composioConfigured = composio?.configured === true;
   const composioEnabled = bot.composioEnabled === true;
   const selectedToolkits = bot.composioToolkits ?? [];
@@ -678,6 +685,23 @@ function BotIntegrations({
     await persistBotIntegrationUpdate({ composioToolkits: [] });
   };
 
+  const handleToggleTelegram = async () => {
+    if (busy || !telegram?.hasBotToken) return;
+    setBusy(true);
+    const result = await setTelegramChannel({
+      environmentId,
+      input: {
+        botId: bot.id,
+        enabled: !telegram.enabled,
+        notifyOnWakes: telegram.notifyOnWakes,
+      },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not update Telegram channel"), squashAtomCommandFailure(result));
+    }
+  };
+
   const toolkitChoices = [
     ...new Set([...connectedApps.map((app) => app.slug), ...selectedToolkits]),
   ];
@@ -787,6 +811,58 @@ function BotIntegrations({
           ) : null}
         </li>
 
+        <li className="flex items-center gap-3 px-4 py-3">
+          <div
+            className={cn(
+              "min-w-0 flex-1 space-y-0.5",
+              telegram?.hasBotToken && !telegram.enabled && "opacity-60",
+            )}
+          >
+            <p className="truncate text-sm font-medium">
+              <T>Telegram</T>
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {!telegram?.hasBotToken ? (
+                <T>Chat from your phone and receive schedule or webhook replies.</T>
+              ) : !telegram.enabled ? (
+                telegram.botUsername ? (
+                  gt("@{username} · paused", { username: telegram.botUsername })
+                ) : (
+                  <T>Paused</T>
+                )
+              ) : telegram.chatId ? (
+                gt("@{username} · Paired with {chat}", {
+                  username: telegram.botUsername ?? "bot",
+                  chat: telegram.chatLabel ?? telegram.chatId,
+                })
+              ) : (
+                gt("@{username} · Send /start in Telegram to pair", {
+                  username: telegram.botUsername ?? "bot",
+                })
+              )}
+            </p>
+          </div>
+          <div className="-me-1.5 flex shrink-0 items-center gap-2">
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canEdit || busy}
+              onClick={() => setConfiguringTelegram(true)}
+            >
+              <SendIcon />
+              {telegram?.hasBotToken ? <T>Configure</T> : <T>Connect</T>}
+            </Button>
+            {telegram?.hasBotToken ? (
+              <Switch
+                checked={telegram.enabled}
+                disabled={!canEdit || busy}
+                aria-label={gt("Enable Telegram for this bot")}
+                onCheckedChange={() => void handleToggleTelegram()}
+              />
+            ) : null}
+          </div>
+        </li>
+
         {servers.map((server) => (
           <BotIntegrationRow
             key={server.id}
@@ -825,6 +901,13 @@ function BotIntegrations({
           onSaved={() => {
             if (composioEnabled) void refreshConnectedApps();
           }}
+        />
+      ) : null}
+      {configuringTelegram ? (
+        <BotTelegramDialog
+          environmentId={environmentId}
+          bot={bot}
+          onClose={() => setConfiguringTelegram(false)}
         />
       ) : null}
     </section>

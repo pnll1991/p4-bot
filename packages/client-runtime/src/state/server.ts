@@ -2124,6 +2124,16 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:connect-composio-app",
       tag: WS_METHODS.botsConnectComposioApp,
     }),
+    setBotTelegramChannel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-telegram-channel",
+      tag: WS_METHODS.botsSetTelegramChannel,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    testBotTelegramChannel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:test-telegram-channel",
+      tag: WS_METHODS.botsTestTelegramChannel,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,

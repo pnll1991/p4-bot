@@ -138,6 +138,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsSetComposioConfig]: "bots",
   [WS_METHODS.botsListComposioApps]: "bots",
   [WS_METHODS.botsConnectComposioApp]: "bots",
+  [WS_METHODS.botsSetTelegramChannel]: "bots",
+  [WS_METHODS.botsTestTelegramChannel]: "bots",
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.agentFeedbackAnswerRequest]: "agentFeedback",
   [WS_METHODS.guestShareCreate]: "guest-share",
