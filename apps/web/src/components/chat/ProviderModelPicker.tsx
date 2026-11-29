@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
+import { ChevronDownIcon } from "lucide-react";
 import {
   createContext,
   memo,
@@ -110,6 +111,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   open?: boolean;
   popupAlign?: "start" | "end";
   triggerClassName?: string;
+  showChevron?: boolean;
   triggerLabel?: string;
   triggerAriaLabel?: string;
   onOpenChange?: (open: boolean) => void;
@@ -444,9 +446,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           )}
           {props.triggerSuffix}
           {selectedModel?.isUnavailable && !selectedEntries && props.triggerLabel === undefined ? (
-            <Badge variant="outline" size="sm">
+            <Badge variant="warning" size="sm">
               <T context="badge on a model that cannot be selected">Unavailable</T>
             </Badge>
+          ) : null}
+          {props.showChevron ? (
+            <ChevronDownIcon
+              aria-hidden
+              data-composer-control-chevron
+              className="-me-0.5 size-3.5 shrink-0 text-icon-muted"
+            />
           ) : null}
         </span>
       </PopoverTrigger>
@@ -462,10 +471,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         }}
         initialFocus={isCoarsePointer ? popupRef : searchInputRef}
         align={props.popupAlign ?? "start"}
-        // Docked, the popup opens above the composer and slides over it when that space is short,
-        // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.
+        // Docked in the composer, the popup opens above and slides over it when space is short;
+        // in forms and dialogs, open below by default and flip if viewport space is tight.
         {...(docked
-          ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
+          ? props.isComposerOwned
+            ? {
+                side: "top" as const,
+                collisionAvoidance: { side: "shift", align: "shift" } as const,
+              }
+            : { collisionAvoidance: { side: "flip", align: "shift" } as const }
           : {})}
         className="before:hidden"
         padding="none"

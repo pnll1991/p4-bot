@@ -10,12 +10,18 @@ import { useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import {
+  ComposerEffortColumn,
+  ComposerTraitsFooter,
+  describeComposerEffort,
+} from "../chat/ComposerModelEffort";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
-import { TraitsPicker } from "../chat/TraitsPicker";
+import type { TraitsSelectionInput } from "../chat/TraitsPicker";
 import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -33,9 +39,9 @@ export function BotField({
   return (
     <div className="space-y-1.5">
       {htmlFor === undefined ? (
-        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="block text-xs font-medium text-foreground/75">{label}</span>
       ) : (
-        <label htmlFor={htmlFor} className="block text-xs font-medium text-muted-foreground">
+        <label htmlFor={htmlFor} className="block text-xs font-medium text-foreground/75">
           {label}
         </label>
       )}
@@ -92,41 +98,47 @@ export function BotModelFields({
     instanceId,
     model,
   );
+  const traitsInput: TraitsSelectionInput | null =
+    selection && entry
+      ? {
+          provider: entry.driverKind,
+          instanceId,
+          models: entry.models,
+          model,
+          modelOptions: selection.options ?? [],
+          allowPromptInjectedEffort: false,
+          includePlanAgent: selectsPlanAgent(selection.options),
+          onModelOptionsChange: (options) =>
+            onSelectionChange(createModelSelection(instanceId, model, options)),
+        }
+      : null;
+  const effort = describeComposerEffort(traitsInput, settings.effortDisplay, "sm", messages);
   return (
-    <div className="grid gap-4 sm:grid-cols-[1fr_minmax(12rem,14rem)]">
+    <div className="grid gap-x-4 gap-y-5 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,14rem)]">
       <BotField label={gt("Model")}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ProviderModelPicker
-            environmentId={environmentId}
-            disabled={disabled}
-            activeInstanceId={instanceId}
-            model={model}
-            lockedProvider={null}
-            instanceEntries={entries}
-            modelOptionsByInstance={modelOptionsByInstance}
-            isComposerOwned={false}
-            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-            onInstanceModelChange={(nextInstanceId, nextModel) => {
-              if (nextInstanceId === selection?.instanceId && nextModel === selection.model) return;
-              onSelectionChange(createModelSelection(nextInstanceId, nextModel));
-            }}
-          />
-          {selection && entry ? (
-            <TraitsPicker
-              provider={entry.driverKind}
-              models={entry.models}
-              model={model}
-              modelOptions={selection.options ?? []}
-              allowPromptInjectedEffort={false}
-              includePlanAgent={selectsPlanAgent(selection.options)}
-              disabled={disabled}
-              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              onModelOptionsChange={(options) =>
-                onSelectionChange(createModelSelection(instanceId, model, options))
-              }
-            />
-          ) : null}
-        </div>
+        <ProviderModelPicker
+          environmentId={environmentId}
+          disabled={disabled}
+          activeInstanceId={instanceId}
+          model={model}
+          lockedProvider={null}
+          instanceEntries={entries}
+          modelOptionsByInstance={modelOptionsByInstance}
+          isComposerOwned={false}
+          showChevron
+          triggerSuffix={effort.suffix}
+          triggerDetail={effort.detail}
+          effortColumn={traitsInput ? <ComposerEffortColumn traits={traitsInput} /> : undefined}
+          footer={traitsInput ? <ComposerTraitsFooter traits={traitsInput} /> : undefined}
+          triggerClassName={cn(
+            SETTINGS_PICKER_TRIGGER_CLASSNAME,
+            "group/model-trigger h-9 max-w-full px-2.5 sm:h-8 sm:max-w-full",
+          )}
+          onInstanceModelChange={(nextInstanceId, nextModel) => {
+            if (nextInstanceId === selection?.instanceId && nextModel === selection.model) return;
+            onSelectionChange(createModelSelection(nextInstanceId, nextModel));
+          }}
+        />
       </BotField>
       <BotField label={gt("Permissions")} htmlFor="bot-runtime-mode">
         <Select
@@ -136,7 +148,7 @@ export function BotModelFields({
             if (value !== null) onRuntimeModeChange(value);
           }}
         >
-          <SelectTrigger size="sm" id="bot-runtime-mode">
+          <SelectTrigger id="bot-runtime-mode">
             <SelectValue>{messages(runtimeModeConfig[runtimeMode].label)}</SelectValue>
           </SelectTrigger>
           <SelectPopup>

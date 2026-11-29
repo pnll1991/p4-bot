@@ -284,7 +284,7 @@ export function BotAvatarPicker({
       <div
         role="radiogroup"
         aria-label={gt("Bot avatar")}
-        className="grid w-fit grid-cols-6 gap-1.5 @[32rem]:grid-cols-12"
+        className="-mx-1 grid w-fit grid-cols-6 gap-1.5 @[32rem]:grid-cols-12"
       >
         {BOT_AVATAR_IDS.map((avatarId) => {
           const selected = avatarId === value;
@@ -302,10 +302,10 @@ export function BotAvatarPicker({
                   disabled={disabled}
                   onClick={() => onChange(avatarId)}
                   className={cn(
-                    "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                    "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 transition-[background-color,opacity,box-shadow] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
                     selected
-                      ? "bg-accent ring-2 ring-inset ring-foreground/75"
-                      : "hover:bg-accent/60",
+                      ? "bg-accent ring-2 ring-inset ring-foreground/55 dark:ring-foreground/65"
+                      : "hover:bg-accent/60 dark:opacity-75 dark:hover:opacity-100",
                   )}
                 />
               }

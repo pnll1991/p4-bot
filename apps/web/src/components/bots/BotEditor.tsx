@@ -40,6 +40,7 @@ import { useState } from "react";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { useEnvironmentHttpBaseUrl } from "../../state/environments";
 import { useServerConfigs, waitForThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -189,8 +190,8 @@ export function BotEditor({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 px-5 pt-6 pb-12 sm:px-6">
-      <div className="flex flex-wrap items-center gap-3.5 border-b border-border/60 pb-5">
+    <div className="mx-auto w-full max-w-3xl space-y-7 px-5 pt-6 pb-12 sm:px-6">
+      <div className="flex flex-wrap items-center gap-3.5 border-b border-border pb-7">
         <BotAvatar
           name={name}
           avatar={avatar}
@@ -199,16 +200,27 @@ export function BotEditor({
           className="size-11"
         />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 className="truncate text-lg leading-snug font-semibold tracking-tight">
+          <h2 className="truncate text-xl leading-tight font-semibold tracking-tight">
             {name.trim() || bot.name}
           </h2>
-          <p className="truncate text-xs text-muted-foreground tabular-nums">
-            <BotStatusLine bot={bot} environmentId={environmentId} />
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <span className="truncate">
+              <BotStatusLine bot={bot} environmentId={environmentId} />
+            </span>
+            {dirty ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="shrink-0 font-medium text-foreground/80">
+                  {gt("Unsaved changes")}
+                </span>
+              </>
+            ) : null}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="-me-1.5 flex shrink-0 items-center gap-2">
           <Button
             size="sm"
+            variant={dirty ? "outline" : "default"}
             disabled={busy || (!bot.enabled && bot.threadId === null)}
             onClick={() => void openChat()}
           >
@@ -236,7 +248,7 @@ export function BotEditor({
         </div>
       </div>
 
-      <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-4">
+      <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-5">
         <BotField label={gt("Name")} htmlFor="bot-name">
           <Input
             id="bot-name"
@@ -255,7 +267,7 @@ export function BotEditor({
         <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
           <Textarea
             id="bot-persona"
-            className="max-h-72 overflow-y-auto"
+            size="lg"
             maxLength={BOT_PERSONA_MAX_LENGTH}
             value={persona}
             onChange={(event) =>
@@ -266,9 +278,9 @@ export function BotEditor({
         <BotField label={gt("Notes")} htmlFor="bot-notes">
           <Textarea
             id="bot-notes"
-            className="max-h-72 overflow-y-auto"
+            size="lg"
             maxLength={BOT_NOTES_MAX_LENGTH}
-            placeholder={gt("Empty. The bot writes here to remember things between wakes.")}
+            placeholder={gt("The bot writes here to remember things between wakes.")}
             value={notes}
             onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
           />
@@ -283,7 +295,7 @@ export function BotEditor({
           }
           onRuntimeModeChange={(next) => setDraft((current) => ({ ...current, runtimeMode: next }))}
         />
-        {dirty || busy ? (
+        {dirty ? (
           <div className="flex justify-end gap-2 pt-1">
             <Button
               size="sm"
@@ -324,23 +336,23 @@ function BotTriggers({
   );
   const triggers = botTriggers(tasks.data?.tasks, bot.id);
   return (
-    <section className="space-y-3 border-t border-border/60 pt-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">
+    <section className="space-y-3 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-base leading-snug font-semibold tracking-tight text-foreground">
             <T>Triggers</T>
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs leading-normal text-pretty text-muted-foreground">
             <T>Schedules and webhooks that wake this bot with a message.</T>
           </p>
         </div>
         <Button
           size="xs"
-          variant="ghost-muted"
+          variant="outline"
           disabled={!canEdit || tasks.data === null}
           onClick={() => setEditor({ task: null })}
         >
-          <PlusIcon className="size-3" />
+          <PlusIcon />
           <T>New trigger</T>
         </Button>
       </div>
@@ -350,11 +362,11 @@ function BotTriggers({
         </p>
       ) : null}
       {triggers.length === 0 && tasks.data !== null ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-input/80 bg-accent/40 px-4 py-4 text-left text-xs leading-relaxed text-pretty text-muted-foreground dark:bg-muted/50">
           <T>No triggers yet. The bot only wakes when you open its chat.</T>
         </p>
       ) : triggers.length > 0 ? (
-        <ul className="divide-y divide-border/50 rounded-lg border border-border/60">
+        <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
           {triggers.map((task) => (
             <BotTriggerRow
               key={task.id}
@@ -431,7 +443,7 @@ function BotTriggerRow({
   };
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1 space-y-0.5", !task.enabled && "opacity-60")}>
         <p className="truncate text-sm font-medium">{task.title}</p>
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {scheduleLabel(
@@ -456,49 +468,51 @@ function BotTriggerRow({
           )}
         </p>
       </div>
-      {resolvedWebhook && resolvedWebhook.copyable ? (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          onClick={() => copyToClipboard(resolvedWebhook.address)}
-        >
-          {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-          {isCopied ? gt("Copied") : gt("Copy URL")}
-        </Button>
-      ) : isWebhook ? (
-        <Badge variant="outline">{gt("Webhook")}</Badge>
-      ) : null}
-      <Switch
-        checked={task.enabled}
-        disabled={busy || !canEdit}
-        aria-label={gt("Enable {title}", { title: task.title })}
-        onCheckedChange={() => void act("toggle")}
-      />
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={busy || !canEdit}
-              aria-label={gt("Actions for {title}", { title: task.title })}
-            />
-          }
-        >
-          <MoreHorizontalIcon className="size-4" />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem onClick={onEdit}>
-            <PencilIcon />
-            <T>Edit</T>
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem onClick={() => void act("delete")}>
-            <Trash2Icon />
-            <T context="verb, delete the trigger">Delete</T>
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+      <div className="-me-1.5 flex shrink-0 items-center gap-2">
+        {resolvedWebhook && resolvedWebhook.copyable ? (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            onClick={() => copyToClipboard(resolvedWebhook.address)}
+          >
+            {isCopied ? <CheckIcon /> : <CopyIcon />}
+            {isCopied ? gt("Copied") : gt("Copy URL")}
+          </Button>
+        ) : isWebhook ? (
+          <Badge variant="outline">{gt("Webhook")}</Badge>
+        ) : null}
+        <Switch
+          checked={task.enabled}
+          disabled={busy || !canEdit}
+          aria-label={gt("Enable {title}", { title: task.title })}
+          onCheckedChange={() => void act("toggle")}
+        />
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={busy || !canEdit}
+                aria-label={gt("Actions for {title}", { title: task.title })}
+              />
+            }
+          >
+            <MoreHorizontalIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={onEdit}>
+              <PencilIcon />
+              <T>Edit</T>
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem variant="destructive" onClick={() => void act("delete")}>
+              <Trash2Icon />
+              <T context="verb, delete the trigger">Delete</T>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </div>
     </li>
   );
 }
@@ -592,35 +606,35 @@ function BotIntegrations({
   };
 
   return (
-    <section className="space-y-3 border-t border-border/60 pt-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">
+    <section className="space-y-3 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-base leading-snug font-semibold tracking-tight text-foreground">
             <T>Integrations</T>
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs leading-normal text-pretty text-muted-foreground">
             <T>Composio and remote MCP servers available to this bot.</T>
           </p>
         </div>
         <Button
           size="xs"
-          variant="ghost-muted"
+          variant="outline"
           disabled={!canEdit || busy || servers.length >= BOT_MCP_MAX_SERVERS}
           onClick={() => setEditor({ server: null })}
         >
-          <PlusIcon className="size-3" />
+          <PlusIcon />
           <T>Add integration</T>
         </Button>
       </div>
       {servers.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-center text-xs text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-input/80 bg-accent/40 px-4 py-4 text-left text-xs leading-relaxed text-pretty text-muted-foreground dark:bg-muted/50">
           <T>
             No integrations yet. Connect Composio or an HTTP MCP server so this bot can use external
             tools.
           </T>
         </p>
       ) : (
-        <ul className="divide-y divide-border/50 rounded-lg border border-border/60">
+        <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
           {servers.map((server) => (
             <BotIntegrationRow
               key={server.id}
@@ -698,50 +712,56 @@ function BotIntegrationRow({
     }
   };
 
+  const kindLabel = server.kind === "composio" ? gt("Composio") : gt("MCP");
+  const showKindPrefix = server.name.trim().toLowerCase() !== kindLabel.trim().toLowerCase();
+
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1 space-y-0.5", !server.enabled && "opacity-60")}>
         <p className="truncate text-sm font-medium">{server.name}</p>
         <p className="truncate text-xs text-muted-foreground tabular-nums">
-          {server.kind === "composio" ? gt("Composio") : gt("MCP")} · {mcpHostLabel(server.url)}
+          {showKindPrefix ? `${kindLabel} · ` : ""}
+          {mcpHostLabel(server.url)}
           {toolCount !== null ? ` · ${gt("{count} tools", { count: toolCount })}` : ""}
         </p>
       </div>
-      <Button size="xs" variant="ghost-muted" disabled={testing} onClick={() => void runTest()}>
-        <PlugIcon className="size-3" />
-        {testing ? gt("Testing…") : gt("Test")}
-      </Button>
-      <Switch
-        checked={server.enabled}
-        disabled={disabled}
-        aria-label={gt("Enable {name}", { name: server.name })}
-        onCheckedChange={onToggle}
-      />
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={disabled}
-              aria-label={gt("Actions for {name}", { name: server.name })}
-            />
-          }
-        >
-          <MoreHorizontalIcon className="size-4" />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem onClick={onEdit}>
-            <PencilIcon />
-            <T>Edit</T>
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem onClick={onDelete}>
-            <Trash2Icon />
-            <T context="verb, remove the integration">Remove</T>
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+      <div className="-me-1.5 flex shrink-0 items-center gap-2">
+        <Button size="xs" variant="ghost-muted" disabled={testing} onClick={() => void runTest()}>
+          <PlugIcon />
+          {testing ? gt("Testing…") : gt("Test")}
+        </Button>
+        <Switch
+          checked={server.enabled}
+          disabled={disabled}
+          aria-label={gt("Enable {name}", { name: server.name })}
+          onCheckedChange={onToggle}
+        />
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={disabled}
+                aria-label={gt("Actions for {name}", { name: server.name })}
+              />
+            }
+          >
+            <MoreHorizontalIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={onEdit}>
+              <PencilIcon />
+              <T>Edit</T>
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem variant="destructive" onClick={onDelete}>
+              <Trash2Icon />
+              <T context="verb, remove the integration">Remove</T>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </div>
     </li>
   );
 }
