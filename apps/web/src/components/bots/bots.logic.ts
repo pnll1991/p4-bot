@@ -102,6 +102,16 @@ export function isDirectOwnerBotWake(wake: ParsedBotWakeMessage): boolean {
   return wake.reason === "its owner" || wake.reason.startsWith("Telegram message");
 }
 
+const BOT_SILENT_NO_ACTION_SENTINEL = "[[NO_ACTION]]";
+
+/** Proactive check-in replies that intentionally stayed silent so the owner is not disturbed. */
+export function isBotSilentNoActionMessage(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    trimmed === BOT_SILENT_NO_ACTION_SENTINEL || trimmed.startsWith(BOT_SILENT_NO_ACTION_SENTINEL)
+  );
+}
+
 const FENCE_RE = /^(`{3,}|~{3,})/;
 const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
 const HEADING_BLOCK_RE = /^#{1,6}\s/;

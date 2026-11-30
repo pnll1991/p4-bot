@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 
 import * as BotService from "../../../bots/BotService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
@@ -74,6 +75,36 @@ const layerFor = (threadId: ThreadId) =>
     }),
     Layer.mock(ThreadManagement.ThreadManagementService)({
       getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+    }),
+    Layer.mock(ScheduledTaskService.ScheduledTaskService)({
+      list: () => Effect.succeed({ tasks: [] }),
+      upsert: (input) =>
+        Effect.succeed({
+          task: {
+            id: "scheduled-task:followup-1" as never,
+            title: input.title,
+            prompt: input.prompt,
+            enabled: input.enabled,
+            schedule: input.schedule as never,
+            projectId: input.projectId,
+            threadId: null,
+            workspaceStrategy: input.workspaceStrategy,
+            modelSelection: input.modelSelection,
+            runtimeMode: input.runtimeMode,
+            interactionMode: input.interactionMode,
+            createdBy: "agent",
+            creationSource: "mcp",
+            createdAt: "2026-01-01T00:00:00.000Z" as never,
+            updatedAt: "2026-01-01T00:00:00.000Z" as never,
+            nextRunAt: "2026-01-01T02:00:00.000Z" as never,
+            lastRunAt: null,
+            lastRunStatus: "never",
+            lastRunError: null,
+            runCount: 0,
+            botId: input.botId,
+          },
+        }),
+      delete: ({ id }) => Effect.succeed({ id }),
     }),
     Layer.mock(BotService.BotService)({
       list: () => Effect.succeed({ bots: [bot] }),

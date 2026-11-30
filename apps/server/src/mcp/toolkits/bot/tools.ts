@@ -3,24 +3,53 @@ import {
   BotId,
   BotMcpServerKind,
   OrchestratorMcpFailure,
+  ScheduledTaskId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BotService from "../../../bots/BotService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
-export const BOT_READ_ACTIONS = ["get", "list", "list_skills", "get_skill"] as const;
+export const BOT_READ_ACTIONS = [
+  "get",
+  "list",
+  "list_skills",
+  "get_skill",
+  "list_followups",
+] as const;
 export const BOT_MCP_READ_ACTIONS = ["servers", "list_tools"] as const;
 
 const BotTool = Tool.make("t3_bot", {
   description:
-    "In a bot's home thread: get your name, persona and notes; update_notes replaces your notes (your memory) with `notes`, whole; list_skills lists skills installed on this bot; get_skill returns the full instructions of one installed skill by `skill` id or name. list: bots here.",
+    "In a bot's home thread: get your name, persona and notes; update_notes replaces your notes (your memory) with `notes`, whole; list_skills lists skills installed on this bot; get_skill returns the full instructions of one installed skill by `skill` id or name; schedule_followup creates a one-shot or recurring reminder/follow-up for yourself (`title`, `prompt`, plus one of `delayMinutes`, `runAt`, `timeOfDay`, or `everyMinutes`); list_followups lists your scheduled follow-ups; cancel_followup cancels one by `followupId`. list: bots here.",
   parameters: Schema.Struct({
-    action: Schema.Literals([...BOT_READ_ACTIONS, "update_notes"]),
+    action: Schema.Literals([
+      ...BOT_READ_ACTIONS,
+      "update_notes",
+      "schedule_followup",
+      "cancel_followup",
+    ]),
     notes: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH))),
     skill: Schema.optional(Schema.String),
+    title: Schema.optional(Schema.String.check(Schema.isMaxLength(120))),
+    prompt: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+    delayMinutes: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 43_200 })),
+    ),
+    runAt: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+    timeOfDay: Schema.optional(
+      Schema.String.check(Schema.isPattern(/^([01]?\d|2[0-3]):([0-5]\d)$/)),
+    ),
+    weekdays: Schema.optional(
+      Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+    ),
+    everyMinutes: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_080 })),
+    ),
+    followupId: Schema.optional(ScheduledTaskId),
   }),
   success: Schema.Struct({
     bot: Schema.optional(
@@ -56,6 +85,25 @@ const BotTool = Tool.make("t3_bot", {
         content: Schema.String,
       }),
     ),
+    followups: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: ScheduledTaskId,
+          title: Schema.String,
+          enabled: Schema.Boolean,
+          nextRunAt: Schema.NullOr(Schema.String),
+          prompt: Schema.String,
+        }),
+      ),
+    ),
+    followup: Schema.optional(
+      Schema.Struct({
+        id: ScheduledTaskId,
+        title: Schema.String,
+        nextRunAt: Schema.NullOr(Schema.String),
+      }),
+    ),
+    deleted: Schema.optional(Schema.Boolean),
   }),
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -63,6 +111,7 @@ const BotTool = Tool.make("t3_bot", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     BotService.BotService,
+    ScheduledTaskService.ScheduledTaskService,
   ],
 })
   .annotate(Tool.Title, "Bot")

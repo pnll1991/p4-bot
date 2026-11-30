@@ -216,6 +216,30 @@ export const BotListLocalSkillsResult = Schema.Struct({
 });
 export type BotListLocalSkillsResult = typeof BotListLocalSkillsResult.Type;
 
+export const BOT_PROACTIVE_INTERVAL_MINUTES = [30, 60, 240, 1440] as const;
+export const BotProactiveIntervalMinutes = Schema.Literals(BOT_PROACTIVE_INTERVAL_MINUTES);
+export type BotProactiveIntervalMinutes = typeof BotProactiveIntervalMinutes.Type;
+
+export const BotProactiveConfig = Schema.Struct({
+  /** When enabled, the bot periodically checks in on open loops and connected tools. */
+  enabled: Schema.Boolean,
+  /** Check-in cadence in minutes (30 = 30m, 60 = 1h, 240 = 4h, 1440 = daily). */
+  intervalMinutes: BotProactiveIntervalMinutes,
+  /** Optional local quiet-hours start hour (0-23), e.g. 22 for 22:00. */
+  quietStartHour: Schema.optional(
+    Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 }))),
+  ),
+  /** Optional local quiet-hours end hour (0-23), e.g. 8 for 08:00. */
+  quietEndHour: Schema.optional(
+    Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 }))),
+  ),
+  /** Optional custom focus instructions for proactive check-ins. */
+  focusPrompt: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1000)))),
+  /** Last time a proactive heartbeat ran for this bot. */
+  lastCheckAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+});
+export type BotProactiveConfig = typeof BotProactiveConfig.Type;
+
 export const BotMeetingProvider = Schema.Literals(["recall", "attendee"]);
 export type BotMeetingProvider = typeof BotMeetingProvider.Type;
 
@@ -414,6 +438,8 @@ export const Bot = Schema.Struct({
   skills: Schema.optional(ForwardCompatibleArray(BotSkillSummary)),
   /** Optional Google Meet bot settings and active/recent sessions. */
   meeting: Schema.optional(BotMeetingChannel),
+  /** Optional autonomous proactive check-in (heartbeat) settings. */
+  proactive: Schema.optional(BotProactiveConfig),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,
@@ -458,6 +484,8 @@ export const BotUpsertInput = Schema.Struct({
   composioToolkits: Schema.optional(
     Schema.Array(BotComposioToolkitSlug).check(Schema.isMaxLength(BOT_COMPOSIO_MAX_TOOLKITS)),
   ),
+  /** Omitted keeps the stored proactive heartbeat settings. */
+  proactive: Schema.optional(BotProactiveConfig),
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,

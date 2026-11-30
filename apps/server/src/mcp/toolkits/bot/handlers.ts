@@ -1,7 +1,11 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, type ScheduledTaskUpsertSchedule } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import * as BotService from "../../../bots/BotService.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { BOT_MCP_READ_ACTIONS, BOT_READ_ACTIONS, BotToolkit } from "./tools.ts";
@@ -61,6 +65,21 @@ const handlers = {
               .map(({ id, name, description }) => ({ id, name, description })),
           };
         }
+        if (input.action === "list_followups") {
+          const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+          const { tasks } = yield* scheduledTasks.list().pipe(Effect.mapError(refused));
+          return {
+            followups: tasks
+              .filter((task) => task.botId === bot.id)
+              .map((task) => ({
+                id: task.id,
+                title: task.title,
+                enabled: task.enabled,
+                nextRunAt: task.nextRunAt,
+                prompt: task.prompt,
+              })),
+          };
+        }
         return { bot: { name: bot.name, persona: bot.persona, notes: bot.notes } };
       }),
     ),
@@ -68,13 +87,93 @@ const handlers = {
       Effect.gen(function* () {
         const bots = yield* BotService.BotService;
         const scope = yield* McpInvocationContext.McpInvocationContext;
+        if (scope.thread === undefined) return yield* notABot();
+
+        if (input.action === "schedule_followup") {
+          const bot = yield* bots
+            .findByThread(scope.thread.threadId)
+            .pipe(Effect.mapError(refused));
+          if (bot === null) return yield* notABot();
+          const title = input.title?.trim() ?? "";
+          const prompt = input.prompt?.trim() ?? "";
+          if (!title || !prompt) {
+            return yield* invalid("schedule_followup needs `title` and `prompt`.");
+          }
+          let schedule: ScheduledTaskUpsertSchedule;
+          if (input.delayMinutes !== undefined) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const runAt = DateTime.formatIso(
+              DateTime.makeUnsafe(nowMs + input.delayMinutes * 60_000),
+            );
+            schedule = { type: "once", runAt };
+          } else if (input.runAt?.trim()) {
+            schedule = { type: "once", runAt: input.runAt.trim() };
+          } else if (input.timeOfDay?.trim()) {
+            schedule = {
+              type: "fixed_time",
+              timeOfDay: input.timeOfDay.trim(),
+              ...(input.weekdays ? { weekdays: input.weekdays } : {}),
+            };
+          } else if (input.everyMinutes !== undefined) {
+            schedule = { type: "interval", everyMs: input.everyMinutes * 60_000 };
+          } else {
+            return yield* invalid(
+              "schedule_followup needs one timing field: delayMinutes, runAt, timeOfDay, or everyMinutes.",
+            );
+          }
+          const threads = yield* ThreadManagementService.ThreadManagementService;
+          const shell = yield* threads
+            .getThreadShell(scope.thread.threadId)
+            .pipe(Effect.mapError((cause) => invalid(String(cause))));
+          if (shell === null) return yield* notABot();
+          const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+          const { task } = yield* scheduledTasks
+            .upsert({
+              title,
+              prompt,
+              enabled: true,
+              schedule,
+              projectId: shell.projectId,
+              workspaceStrategy: { type: "root" },
+              modelSelection: bot.modelSelection,
+              runtimeMode: bot.runtimeMode,
+              interactionMode: bot.interactionMode,
+              createdBy: "agent",
+              creationSource: "mcp",
+              botId: bot.id,
+            })
+            .pipe(Effect.mapError(refused));
+          return {
+            followup: {
+              id: task.id,
+              title: task.title,
+              nextRunAt: task.nextRunAt,
+            },
+          };
+        }
+
+        if (input.action === "cancel_followup") {
+          const bot = yield* bots
+            .findByThread(scope.thread.threadId)
+            .pipe(Effect.mapError(refused));
+          if (bot === null) return yield* notABot();
+          if (input.followupId === undefined) {
+            return yield* invalid("cancel_followup needs `followupId`.");
+          }
+          const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+          const { tasks } = yield* scheduledTasks.list().pipe(Effect.mapError(refused));
+          const owned = tasks.find((task) => task.id === input.followupId && task.botId === bot.id);
+          if (owned === undefined) {
+            return yield* invalid("Follow-up not found for this bot.");
+          }
+          yield* scheduledTasks.delete({ id: input.followupId }).pipe(Effect.mapError(refused));
+          return { deleted: true };
+        }
+
         if (input.notes === undefined) return yield* invalid("update_notes needs `notes`.");
-        const bot =
-          scope.thread === undefined
-            ? null
-            : yield* bots
-                .updateNotes({ threadId: scope.thread.threadId, notes: input.notes })
-                .pipe(Effect.mapError(refused));
+        const bot = yield* bots
+          .updateNotes({ threadId: scope.thread.threadId, notes: input.notes })
+          .pipe(Effect.mapError(refused));
         if (bot === null) return yield* notABot();
         return { bot: { name: bot.name, persona: bot.persona, notes: bot.notes } };
       }),

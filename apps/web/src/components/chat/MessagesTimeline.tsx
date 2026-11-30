@@ -80,7 +80,7 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
-import { parseBotWakeMessage } from "../bots/bots.logic";
+import { isBotSilentNoActionMessage, parseBotWakeMessage } from "../bots/bots.logic";
 import { useBotChatViewStore } from "../bots/botChatViewStore";
 import { useBotForThread } from "../bots/useBotEnvironmentIds";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
@@ -740,18 +740,52 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const visibleRawRows =
-    botCleanChat && !findActive
-      ? rawRows.filter(
-          (row) =>
-            !(
-              row.kind === "message" &&
-              row.message.role === "user" &&
-              row.message.text.startsWith("You are ") &&
-              parseBotWakeMessage(row.message.text)?.isKickoff === true
-            ),
-        )
-      : rawRows;
+  const visibleRawRows = (() => {
+    if (!botCleanChat || findActive) return rawRows;
+    const silentMessageIds = new Set<string>();
+    const silentProactiveWakeIndices = new Set<number>();
+    for (let index = 0; index < rawRows.length; index += 1) {
+      const row = rawRows[index]!;
+      if (
+        row.kind === "message" &&
+        row.message.role === "assistant" &&
+        isBotSilentNoActionMessage(row.message.text)
+      ) {
+        silentMessageIds.add(row.message.id);
+        for (let prev = index - 1; prev >= 0; prev -= 1) {
+          const candidate = rawRows[prev]!;
+          if (candidate.kind === "message" && candidate.message.role === "user") {
+            const wake = candidate.message.text.startsWith("You are ")
+              ? parseBotWakeMessage(candidate.message.text)
+              : null;
+            if (wake?.reason === "proactive check-in") {
+              silentProactiveWakeIndices.add(prev);
+            }
+            break;
+          }
+          if (candidate.kind === "message") break;
+        }
+      }
+    }
+    return rawRows.filter((row, index) => {
+      if (silentProactiveWakeIndices.has(index)) return false;
+      if (
+        (row.kind === "message" || row.kind === "assistant-meta") &&
+        silentMessageIds.has(row.message.id)
+      ) {
+        return false;
+      }
+      if (
+        row.kind === "message" &&
+        row.message.role === "user" &&
+        row.message.text.startsWith("You are ") &&
+        parseBotWakeMessage(row.message.text)?.isKickoff === true
+      ) {
+        return false;
+      }
+      return true;
+    });
+  })();
   const rows = useStableRows(visibleRawRows, listIdentityKey);
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
