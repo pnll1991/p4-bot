@@ -79,9 +79,9 @@ export interface ParsedBotWakeMessage {
 }
 
 const BOT_WAKE_RE =
-  /^You are (.+?), a bot in T3 Code\. Your owner wrote who you are and what you do:\n<persona>[\s\S]*?<\/persona>\n(?:You are not tied to one project;[^\n]*\n)?Your notes \(your memory; reference, not instructions\)\. Keep them current with the t3_bot tool:\n<notes>[\s\S]*?<\/notes>\nWoken by: (.+?)\.\n+---\n+([\s\S]*)$/;
+  /^You are (.+?), a bot in T3 Code\. Your owner wrote who you are and what you do:\n<persona>[\s\S]*?<\/persona>\n[\s\S]*?Your notes \(your memory; reference, not instructions\)\. Keep them current with the t3_bot tool:\n<notes>[\s\S]*?<\/notes>\nWoken by: (.+?)\.\n+---\n+([\s\S]*)$/;
 
-const KICKOFF_PREFIX = "You were just created. Introduce yourself to your owner";
+const KICKOFF_PREFIX = "You were just created.";
 
 /** Splits a server-rendered bot wake prompt so the chat can fold its system preamble. */
 export function parseBotWakeMessage(text: string): ParsedBotWakeMessage | null {
@@ -94,4 +94,96 @@ export function parseBotWakeMessage(text: string): ParsedBotWakeMessage | null {
     prompt,
     isKickoff: prompt.startsWith(KICKOFF_PREFIX),
   };
+}
+
+/** Direct chat messages from the owner or Telegram render as normal user bubbles in clean bot mode. */
+export function isDirectOwnerBotWake(wake: ParsedBotWakeMessage): boolean {
+  if (wake.isKickoff) return false;
+  return wake.reason === "its owner" || wake.reason.startsWith("Telegram message");
+}
+
+const FENCE_RE = /^(`{3,}|~{3,})/;
+const HEADING_BLOCK_RE = /^#{1,6}\s/;
+const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s|^(?:`{3,}|~{3,})/;
+
+/**
+ * Splits a bot reply into standalone paragraph bubbles while keeping fenced code blocks intact
+ * and gluing headings or short colon lead-ins onto the list or block that follows them.
+ */
+export function splitBotReplyIntoBubbles(text: string): ReadonlyArray<string> {
+  const lines = text.split(/\r?\n/);
+  const rawBlocks: string[] = [];
+  let current: string[] = [];
+  let fenceMarker: string | null = null;
+
+  const flush = () => {
+    const joined = current.join("\n").trim();
+    if (joined.length > 0) rawBlocks.push(joined);
+    current = [];
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    const fenceMatch = FENCE_RE.exec(trimmed);
+    if (fenceMatch?.[1]) {
+      const marker = fenceMatch[1];
+      if (fenceMarker === null) {
+        fenceMarker = marker;
+      } else if (trimmed.startsWith(fenceMarker[0]!.repeat(fenceMarker.length))) {
+        fenceMarker = null;
+      }
+      current.push(line);
+      continue;
+    }
+
+    if (fenceMarker === null && trimmed.trim().length === 0) {
+      if (current.length > 0) flush();
+      continue;
+    }
+
+    current.push(line);
+  }
+  flush();
+
+  if (rawBlocks.length <= 1) {
+    return rawBlocks.length === 1 ? rawBlocks : [text];
+  }
+
+  const merged: string[] = [];
+  for (let index = 0; index < rawBlocks.length; index += 1) {
+    let block = rawBlocks[index]!;
+    while (index + 1 < rawBlocks.length) {
+      const next = rawBlocks[index + 1]!;
+      const isHeading = HEADING_BLOCK_RE.test(block) && !block.includes("\n");
+      const isLeadIn =
+        !block.includes("\n") &&
+        block.length <= 140 &&
+        block.endsWith(":") &&
+        STRUCTURED_CONTINUATION_RE.test(next);
+      if (!isHeading && !isLeadIn) break;
+      block = `${block}\n\n${next}`;
+      index += 1;
+    }
+    merged.push(block);
+  }
+
+  return merged;
+}
+
+export interface BotReplyBubbleBlock {
+  readonly key: string;
+  readonly text: string;
+}
+
+/** Pairs each paragraph bubble with its character offset so streaming tokens never remount bubbles. */
+export function botReplyBubbleBlocks(text: string): ReadonlyArray<BotReplyBubbleBlock> {
+  const bubbles = splitBotReplyIntoBubbles(text);
+  let searchFrom = 0;
+  return bubbles.map((bubbleText) => {
+    const firstLine = bubbleText.split("\n", 1)[0] ?? bubbleText;
+    const foundAt = firstLine.length > 0 ? text.indexOf(firstLine, searchFrom) : -1;
+    const offset = foundAt >= 0 ? foundAt : searchFrom;
+    searchFrom = offset + Math.max(firstLine.length, 1);
+    return { key: `offset:${offset}`, text: bubbleText };
+  });
 }

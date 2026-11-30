@@ -80,6 +80,9 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
+import { parseBotWakeMessage } from "../bots/bots.logic";
+import { useBotChatViewStore } from "../bots/botChatViewStore";
+import { useBotForThread } from "../bots/useBotEnvironmentIds";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
@@ -601,7 +604,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
   }
 
-  const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
+  const botForThread = useBotForThread(
+    activeThreadEnvironmentId,
+    citationThreadRef?.threadId ?? null,
+  );
+  const showBotActivity = useBotChatViewStore((state) =>
+    botForThread ? state.showActivityByBotId[botForThread.id] === true : false,
+  );
+  const botCleanChat = botForThread !== null && !showBotActivity;
+  const userPreferredToolCallVisibility = useClientSettings(
+    (settings) => settings.toolCallVisibility,
+  );
+  const preferredToolCallVisibility = botCleanChat ? "zen" : userPreferredToolCallVisibility;
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
   );
@@ -726,7 +740,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const visibleRawRows =
+    botCleanChat && !findActive
+      ? rawRows.filter(
+          (row) =>
+            !(
+              row.kind === "message" &&
+              row.message.role === "user" &&
+              row.message.text.startsWith("You are ") &&
+              parseBotWakeMessage(row.message.text)?.isKickoff === true
+            ),
+        )
+      : rawRows;
+  const rows = useStableRows(visibleRawRows, listIdentityKey);
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =
@@ -1112,7 +1138,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     renderHtmlRender,
     turnItemSource,
     workflowOpening,
-    onForkFromRun,
+    onForkFromRun: botCleanChat ? undefined : onForkFromRun,
+    bot: botForThread,
+    botCleanChat,
     onToggleTurnFold,
     onToggleAttemptFold,
     onToggleWorkGroup,

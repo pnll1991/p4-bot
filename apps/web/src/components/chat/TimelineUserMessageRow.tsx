@@ -50,7 +50,11 @@ import {
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { parseBotWakeMessage, type ParsedBotWakeMessage } from "../bots/bots.logic";
+import {
+  isDirectOwnerBotWake,
+  parseBotWakeMessage,
+  type ParsedBotWakeMessage,
+} from "../bots/bots.logic";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -285,10 +289,9 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
 function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const presentation = resolveUserMessagePresentation(row.message);
-  const botWake =
-    presentation.attribution === "t3code" || presentation.attribution === "automation"
-      ? parseBotWakeMessage(presentation.text)
-      : null;
+  const botWake = presentation.text.startsWith("You are ")
+    ? parseBotWakeMessage(presentation.text)
+    : null;
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock
       opening={ctx.workflowOpening}
@@ -366,6 +369,56 @@ function BotWakeMessageRow({
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
+
+  if (ctx.botCleanChat) {
+    if (wake.isKickoff && !ctx.findActive) {
+      return null;
+    }
+    if (isDirectOwnerBotWake(wake)) {
+      const fromTelegram = wake.reason.startsWith("Telegram message");
+      return (
+        <div className="group flex flex-col items-end gap-1">
+          {fromTelegram ? (
+            <p className="me-1 text-2xs text-muted-foreground/70">
+              <T>via Telegram</T>
+            </p>
+          ) : null}
+          <div
+            className={cn(
+              "relative min-w-0 max-w-[78%] rounded-2xl rounded-br-md bg-message px-3.5 py-2.5 text-message-foreground",
+              BUBBLE_CHIP_CLASS_NAME,
+            )}
+            data-user-message-bubble=""
+          >
+            <MessageAuthorHeading>
+              {gt("You", { $context: "author of the user's own message" })}
+            </MessageAuthorHeading>
+            <div data-thread-find-text="true">
+              <UserMessageBody
+                text={wake.prompt}
+                skills={ctx.skills}
+                markdownCwd={ctx.markdownCwd}
+              />
+            </div>
+          </div>
+          <UserMessageProjectedStatus row={row} />
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex justify-center py-1" data-user-message-attribution="t3code">
+        <span
+          className="inline-flex max-w-[85%] items-center gap-1.5 truncate rounded-full border border-border/60 bg-muted/45 px-3 py-1 text-2xs text-muted-foreground"
+          data-thread-find-text="true"
+        >
+          <BotIcon aria-hidden="true" className="size-3 shrink-0 opacity-75" />
+          <span className="truncate">{wake.reason}</span>
+        </span>
+      </div>
+    );
+  }
+
   const label = wake.isKickoff ? gt("Started chat") : gt("Bot");
   const summary = wake.isKickoff
     ? ""
@@ -997,7 +1050,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         )}
       </SharedTooltipTrigger>
       <div className={cn("flex items-center gap-0.5", floatActions && "flex-wrap justify-end")}>
-        {typeof revertTurnCount === "number" && (
+        {!ctx.botCleanChat && typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
         {copyText && (

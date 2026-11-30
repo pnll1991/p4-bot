@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, Settings2Icon } from "lucide-react";
+import { ChevronDownIcon, ListTreeIcon, Settings2Icon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -48,6 +48,7 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { BotAvatar } from "../bots/BotStatusLine";
+import { useBotChatViewStore } from "../bots/botChatViewStore";
 import { useBotForThread } from "../bots/useBotEnvironmentIds";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -92,6 +93,10 @@ export const ChatHeader = memo(function ChatHeader({
 }: ChatHeaderProps) {
   const gt = useGT();
   const botForThread = useBotForThread(activeThreadEnvironmentId, activeThreadId);
+  const showBotActivity = useBotChatViewStore((state) =>
+    botForThread ? state.showActivityByBotId[botForThread.id] === true : false,
+  );
+  const toggleShowBotActivity = useBotChatViewStore((state) => state.toggleShowActivity);
   const activeProjectName = activeProject?.isScratch ? gt`No project` : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
@@ -446,16 +451,27 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {botForThread ? (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          render={
-            <Link to="/bots" search={{ env: activeThreadEnvironmentId, bot: botForThread.id }} />
-          }
-        >
-          <Settings2Icon />
-          <T>Bot settings</T>
-        </Button>
+        <>
+          <Button
+            size="xs"
+            variant={showBotActivity ? "secondary" : "ghost-muted"}
+            aria-pressed={showBotActivity}
+            onClick={() => toggleShowBotActivity(botForThread.id)}
+          >
+            <ListTreeIcon />
+            <T>Activity</T>
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            render={
+              <Link to="/bots" search={{ env: activeThreadEnvironmentId, bot: botForThread.id }} />
+            }
+          >
+            <Settings2Icon />
+            <T>Bot settings</T>
+          </Button>
+        </>
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>

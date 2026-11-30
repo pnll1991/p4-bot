@@ -24,6 +24,8 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { BotAvatar } from "../bots/BotStatusLine";
+import { botReplyBubbleBlocks } from "../bots/bots.logic";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -38,6 +40,90 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
       ? gt`(empty response)`
       : text;
+
+  if (ctx.botCleanChat && ctx.bot) {
+    if (!messageText.trim() && (row.message.streaming || row.suppressEmptyResponse)) {
+      return null;
+    }
+    const bubbles = botReplyBubbleBlocks(messageText);
+    const lastBubbleKey = bubbles[bubbles.length - 1]?.key;
+    return (
+      <div className="relative flex min-w-0 items-start gap-2.5 px-1 py-0.5">
+        <BotAvatar
+          name={ctx.bot.name}
+          avatar={ctx.bot.avatar}
+          seed={ctx.bot.id}
+          paused={!ctx.bot.enabled}
+          className="mt-0.5 size-7 rounded-xl"
+        />
+        <div className="min-w-0 max-w-[82%] sm:max-w-[76%]">
+          <MessageAuthorHeading>{ctx.bot.name}</MessageAuthorHeading>
+          <div data-thread-find-text="true">
+            <AssistantCitationSource
+              messageId={row.message.id}
+              {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+              itemKey={row.id}
+              request={ctx.citationRequest}
+              listRef={ctx.listRef}
+            >
+              <div className="flex flex-col items-start gap-1.5">
+                {bubbles.map((bubble) => {
+                  const isLast = bubble.key === lastBubbleKey;
+                  return (
+                    <div
+                      key={bubble.key}
+                      className={cn(
+                        "min-w-0 max-w-full overflow-x-auto rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2.5 text-foreground shadow-2xs dark:bg-muted/45",
+                        !isLast && "rounded-bl-md",
+                      )}
+                    >
+                      <ChatMarkdown
+                        text={bubble.text}
+                        renderInsights
+                        previewMarkdownFences
+                        cwd={ctx.markdownCwd}
+                        agentDirectories={() =>
+                          ctx.threadRef && row.projectedItem
+                            ? agentWorkingDirectories(
+                                readThreadTurnItems(ctx.threadRef),
+                                row.projectedItem,
+                              )
+                            : []
+                        }
+                        threadRef={ctx.threadRef ?? undefined}
+                        isStreaming={Boolean(row.message.streaming) && isLast}
+                        streamingId={`${row.message.id}:${bubble.key}`}
+                        lineBreaks={shouldPreserveAssistantLineBreaks(bubble.text)}
+                        skills={ctx.skills}
+                        headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                        onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                        onRunShellCommand={ctx.onRunShellCommand}
+                        onImageExpand={ctx.onImageExpand}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </AssistantCitationSource>
+          </div>
+          {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
+            <div className="mt-1.5 flex">
+              <AssistantStatusBadge status="interrupted" />
+            </div>
+          ) : null}
+          {row.showAssistantMeta ? (
+            <AssistantMessageMeta
+              className="mt-1.5"
+              projectedItem={row.projectedItem}
+              message={row.message}
+              showCopyButton={row.showAssistantCopyButton}
+              copyStreaming={row.assistantCopyStreaming}
+            />
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -99,6 +185,57 @@ export function SentMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "sent-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+
+  if (ctx.botCleanChat && ctx.bot) {
+    const bubbles = botReplyBubbleBlocks(row.text);
+    const lastBubbleKey = bubbles[bubbles.length - 1]?.key;
+    return (
+      <div className="flex min-w-0 items-start gap-2.5 px-1 py-0.5">
+        <BotAvatar
+          name={ctx.bot.name}
+          avatar={ctx.bot.avatar}
+          seed={ctx.bot.id}
+          paused={!ctx.bot.enabled}
+          className="mt-0.5 size-7 rounded-xl"
+        />
+        <div className="min-w-0 max-w-[82%] sm:max-w-[76%]">
+          <MessageAuthorHeading>{ctx.bot.name}</MessageAuthorHeading>
+          <AssistantCitationSource
+            messageId={MessageId.make(row.id)}
+            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+            itemKey={row.id}
+            request={ctx.citationRequest}
+            listRef={ctx.listRef}
+          >
+            <div className="flex flex-col items-start gap-1.5">
+              {bubbles.map((bubble) => (
+                <div
+                  key={bubble.key}
+                  className={cn(
+                    "min-w-0 max-w-full overflow-x-auto rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2.5 text-foreground shadow-2xs dark:bg-muted/45",
+                    bubble.key !== lastBubbleKey && "rounded-bl-md",
+                  )}
+                >
+                  <ChatMarkdown
+                    text={bubble.text}
+                    previewMarkdownFences
+                    cwd={ctx.markdownCwd}
+                    threadRef={ctx.threadRef ?? undefined}
+                    lineBreaks={shouldPreserveAssistantLineBreaks(bubble.text)}
+                    skills={ctx.skills}
+                    headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                    onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                    onRunShellCommand={ctx.onRunShellCommand}
+                    onImageExpand={ctx.onImageExpand}
+                  />
+                </div>
+              ))}
+            </div>
+          </AssistantCitationSource>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-w-0 px-1 py-0.5">
@@ -183,8 +320,9 @@ export function AssistantMetaTimelineRow({
 }: {
   row: Extract<TimelineRow, { kind: "assistant-meta" }>;
 }) {
+  const ctx = use(TimelineRowCtx);
   return (
-    <div className="px-1">
+    <div className={cn("px-1", ctx.botCleanChat && ctx.bot && "pl-10")}>
       <AssistantMessageMeta
         className="mt-0.5"
         projectedItem={row.projectedItem}
