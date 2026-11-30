@@ -487,20 +487,27 @@ import {
   BotFetchSkillSourceResult,
   BotGetSkillInput,
   BotGetSkillResult,
+  BotJoinMeetingInput,
+  BotLeaveMeetingInput,
   BotListComposioAppsInput,
   BotListComposioAppsResult,
   BotListInput,
   BotListLocalSkillsInput,
   BotListLocalSkillsResult,
   BotListResult,
+  BotMeetingConfig,
   BotMutationResult,
   BotSetComposioConfigInput,
   BotSetEnabledInput,
+  BotSetMeetingChannelInput,
+  BotSetMeetingConfigInput,
   BotSetOutboundWebhookInput,
   BotSetSkillEnabledInput,
   BotSetTelegramChannelInput,
   BotTestMcpServerInput,
   BotTestMcpServerResult,
+  BotTestMeetingConfigInput,
+  BotTestMeetingConfigResult,
   BotTestOutboundWebhookInput,
   BotTestOutboundWebhookResult,
   BotTestTelegramChannelInput,
@@ -741,6 +748,11 @@ export const WS_METHODS = {
   botsDeleteSkill: "bots.deleteSkill",
   botsFetchSkillSource: "bots.fetchSkillSource",
   botsListLocalSkills: "bots.listLocalSkills",
+  botsSetMeetingConfig: "bots.setMeetingConfig",
+  botsTestMeetingConfig: "bots.testMeetingConfig",
+  botsSetMeetingChannel: "bots.setMeetingChannel",
+  botsJoinMeeting: "bots.joinMeeting",
+  botsLeaveMeeting: "bots.leaveMeeting",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2689,6 +2701,36 @@ const WsBotsListLocalSkillsRpc = Rpc.make(WS_METHODS.botsListLocalSkills, {
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsSetMeetingConfigRpc = Rpc.make(WS_METHODS.botsSetMeetingConfig, {
+  payload: BotSetMeetingConfigInput,
+  success: BotMeetingConfig,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsTestMeetingConfigRpc = Rpc.make(WS_METHODS.botsTestMeetingConfig, {
+  payload: BotTestMeetingConfigInput,
+  success: BotTestMeetingConfigResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsSetMeetingChannelRpc = Rpc.make(WS_METHODS.botsSetMeetingChannel, {
+  payload: BotSetMeetingChannelInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsJoinMeetingRpc = Rpc.make(WS_METHODS.botsJoinMeeting, {
+  payload: BotJoinMeetingInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsLeaveMeetingRpc = Rpc.make(WS_METHODS.botsLeaveMeeting, {
+  payload: BotLeaveMeetingInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2900,6 +2942,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsDeleteSkillRpc,
   WsBotsFetchSkillSourceRpc,
   WsBotsListLocalSkillsRpc,
+  WsBotsSetMeetingConfigRpc,
+  WsBotsTestMeetingConfigRpc,
+  WsBotsSetMeetingChannelRpc,
+  WsBotsJoinMeetingRpc,
+  WsBotsLeaveMeetingRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

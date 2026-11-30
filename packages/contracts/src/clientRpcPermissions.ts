@@ -103,6 +103,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsDeleteSkill]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsFetchSkillSource]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsListLocalSkills]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSetMeetingConfig]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsTestMeetingConfig]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSetMeetingChannel]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsJoinMeeting]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsLeaveMeeting]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,

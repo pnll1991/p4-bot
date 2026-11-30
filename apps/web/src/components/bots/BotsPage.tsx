@@ -72,6 +72,7 @@ export function BotsPage() {
   const [creating, setCreating] = useState(false);
   const [configuringComposio, setConfiguringComposio] = useState(false);
   const composioConfig = bots.data?.composio;
+  const meetingConfig = bots.data?.meetingConfig;
   const selected =
     search.bot === undefined ? undefined : bots.data?.bots.find((bot) => bot.id === search.bot);
   const pin = environmentId === null ? {} : { env: environmentId };
@@ -199,6 +200,7 @@ export function BotsPage() {
                 environmentId={environmentId}
                 bot={selected}
                 composio={composioConfig}
+                meetingConfig={meetingConfig}
                 onDeleted={() => void navigate({ to: "/bots", search: pin, replace: true })}
               />
             )

@@ -78,6 +78,11 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.botsDeleteSkill,
       WS_METHODS.botsFetchSkillSource,
       WS_METHODS.botsListLocalSkills,
+      WS_METHODS.botsSetMeetingConfig,
+      WS_METHODS.botsTestMeetingConfig,
+      WS_METHODS.botsSetMeetingChannel,
+      WS_METHODS.botsJoinMeeting,
+      WS_METHODS.botsLeaveMeeting,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }

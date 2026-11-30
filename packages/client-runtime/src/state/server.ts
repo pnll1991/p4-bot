@@ -2178,6 +2178,30 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:list-local-skills",
       tag: WS_METHODS.botsListLocalSkills,
     }),
+    setBotMeetingConfig: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-meeting-config",
+      tag: WS_METHODS.botsSetMeetingConfig,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    testBotMeetingConfig: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:test-meeting-config",
+      tag: WS_METHODS.botsTestMeetingConfig,
+    }),
+    setBotMeetingChannel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-meeting-channel",
+      tag: WS_METHODS.botsSetMeetingChannel,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    joinBotMeeting: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:join-meeting",
+      tag: WS_METHODS.botsJoinMeeting,
+    }),
+    leaveBotMeeting: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:leave-meeting",
+      tag: WS_METHODS.botsLeaveMeeting,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,
