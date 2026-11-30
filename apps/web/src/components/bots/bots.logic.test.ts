@@ -6,6 +6,7 @@ import {
   botStatus,
   botStatusLabel,
   botTriggers,
+  isBotSilentNoActionMessage,
   isBotThreadWorking,
   isDirectOwnerBotWake,
   parseBotWakeMessage,
@@ -176,5 +177,9 @@ describe("home thread", () => {
       "Primer bloque.",
       "Segundo bloque.",
     ]);
+
+    expect(isBotSilentNoActionMessage("[[NO_ACTION]]")).toBe(true);
+    expect(isBotSilentNoActionMessage("  [[NO_ACTION]]\n")).toBe(true);
+    expect(isBotSilentNoActionMessage("Hay un mail urgente.")).toBe(false);
   });
 });
