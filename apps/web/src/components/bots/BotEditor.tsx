@@ -33,6 +33,7 @@ import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
   CheckIcon,
   CopyIcon,
+  FileTextIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
   PauseIcon,
@@ -69,6 +70,7 @@ import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
 import { BotComposioConfigDialog, formatComposioToolkitLabel } from "./BotComposioConfigDialog";
+import { BotDocsDialog } from "./BotDocsDialog";
 import { botTriggers } from "./bots.logic";
 import {
   BotMeetDialog,
@@ -344,6 +346,8 @@ export function BotEditor({
 
       <BotSkills environmentId={environmentId} bot={bot} canEdit={canEdit} />
 
+      <BotDocsSection environmentId={environmentId} bot={bot} canEdit={canEdit} />
+
       <BotIntegrations
         environmentId={environmentId}
         bot={bot}
@@ -542,6 +546,90 @@ function BotProactiveSection({
             </div>
           ) : null}
         </div>
+      ) : null}
+    </section>
+  );
+}
+
+function BotDocsSection({
+  environmentId,
+  bot,
+  canEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: Bot;
+  readonly canEdit: boolean;
+}) {
+  const docs = bot.docs ?? [];
+  const [dialogState, setDialogState] = useState<{
+    readonly docId: string | null;
+    readonly creating: boolean;
+  } | null>(null);
+
+  return (
+    <section className="space-y-3 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-base leading-snug font-semibold tracking-tight text-foreground">
+            <T>Docs</T>
+          </h3>
+          <p className="text-xs leading-normal text-pretty text-muted-foreground">
+            <T>
+              Named Markdown documents (reports, plans, meeting notes) kept alongside this
+              bot&apos;s chat.
+            </T>
+          </p>
+        </div>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={!canEdit}
+          onClick={() => setDialogState({ docId: null, creating: true })}
+        >
+          <PlusIcon />
+          <T>New doc</T>
+        </Button>
+      </div>
+      {docs.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-input/80 bg-accent/40 px-4 py-4 text-left text-xs leading-relaxed text-pretty text-muted-foreground dark:bg-muted/50">
+          <T>
+            No documents yet. Long reports and meeting notes written by this bot will appear here.
+          </T>
+        </p>
+      ) : (
+        <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
+          {docs.map((doc) => (
+            <li key={doc.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <button
+                type="button"
+                onClick={() => setDialogState({ docId: doc.id, creating: false })}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate text-sm font-medium text-foreground">
+                  {doc.title}
+                </span>
+              </button>
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                onClick={() => setDialogState({ docId: doc.id, creating: false })}
+              >
+                <T>Open</T>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {dialogState ? (
+        <BotDocsDialog
+          environmentId={environmentId}
+          bot={bot}
+          initialDocId={dialogState.docId}
+          startCreating={dialogState.creating}
+          canEdit={canEdit}
+          onClose={() => setDialogState(null)}
+        />
       ) : null}
     </section>
   );

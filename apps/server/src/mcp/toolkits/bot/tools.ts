@@ -1,4 +1,5 @@
 import {
+  BOT_DOC_CONTENT_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BotId,
   BotMcpServerKind,
@@ -19,22 +20,28 @@ export const BOT_READ_ACTIONS = [
   "list_skills",
   "get_skill",
   "list_followups",
+  "list_docs",
+  "read_doc",
 ] as const;
 export const BOT_MCP_READ_ACTIONS = ["servers", "list_tools"] as const;
 
 const BotTool = Tool.make("t3_bot", {
   description:
-    "In a bot's home thread: get your name, persona and notes; update_notes replaces your notes (your memory) with `notes`, whole; list_skills lists skills installed on this bot; get_skill returns the full instructions of one installed skill by `skill` id or name; schedule_followup creates a one-shot or recurring reminder/follow-up for yourself (`title`, `prompt`, plus one of `delayMinutes`, `runAt`, `timeOfDay`, or `everyMinutes`); list_followups lists your scheduled follow-ups; cancel_followup cancels one by `followupId`. list: bots here.",
+    "In a bot's home thread: get your name/persona/notes; update_notes replaces your short memory; list_skills/get_skill read installed skills; list_docs/read_doc/write_doc/delete_doc manage named Markdown documents (reports, plans, meeting notes, drafts) in your Docs tab; schedule_followup/list_followups/cancel_followup manage reminders for yourself. list: bots here.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       ...BOT_READ_ACTIONS,
       "update_notes",
       "schedule_followup",
       "cancel_followup",
+      "write_doc",
+      "delete_doc",
     ]),
     notes: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH))),
     skill: Schema.optional(Schema.String),
-    title: Schema.optional(Schema.String.check(Schema.isMaxLength(120))),
+    doc: Schema.optional(Schema.String.check(Schema.isMaxLength(140))),
+    title: Schema.optional(Schema.String.check(Schema.isMaxLength(140))),
+    content: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_DOC_CONTENT_MAX_LENGTH))),
     prompt: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
     delayMinutes: Schema.optional(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 43_200 })),
@@ -83,6 +90,23 @@ const BotTool = Tool.make("t3_bot", {
         name: Schema.String,
         description: Schema.String,
         content: Schema.String,
+      }),
+    ),
+    docs: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          title: Schema.String,
+          updatedAt: Schema.String,
+        }),
+      ),
+    ),
+    doc: Schema.optional(
+      Schema.Struct({
+        id: Schema.String,
+        title: Schema.String,
+        content: Schema.optional(Schema.String),
+        updatedAt: Schema.String,
       }),
     ),
     followups: Schema.optional(

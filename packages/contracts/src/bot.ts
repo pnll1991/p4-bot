@@ -19,6 +19,9 @@ export const BOT_SKILLS_MAX_COUNT = 24;
 export const BOT_SKILL_NAME_MAX_LENGTH = 80;
 export const BOT_SKILL_DESCRIPTION_MAX_LENGTH = 300;
 export const BOT_SKILL_CONTENT_MAX_LENGTH = 32_000;
+export const BOT_DOCS_MAX_COUNT = 100;
+export const BOT_DOC_TITLE_MAX_LENGTH = 140;
+export const BOT_DOC_CONTENT_MAX_LENGTH = 200_000;
 const BOT_COMPOSIO_MAX_TOOLKITS = 40;
 
 const BotComposioToolkitSlug = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
@@ -215,6 +218,54 @@ export const BotListLocalSkillsResult = Schema.Struct({
   skills: Schema.Array(BotLocalSkill),
 });
 export type BotListLocalSkillsResult = typeof BotListLocalSkillsResult.Type;
+
+export const BotDocId = TrimmedNonEmptyString.check(Schema.isMaxLength(96));
+export type BotDocId = typeof BotDocId.Type;
+const BotDocTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_DOC_TITLE_MAX_LENGTH));
+const BotDocContent = Schema.String.check(Schema.isMaxLength(BOT_DOC_CONTENT_MAX_LENGTH));
+
+export const BotDocSummary = Schema.Struct({
+  id: BotDocId,
+  title: BotDocTitle,
+  contentLength: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  updatedAt: IsoDateTime,
+});
+export type BotDocSummary = typeof BotDocSummary.Type;
+
+export const BotDoc = Schema.Struct({
+  id: BotDocId,
+  title: BotDocTitle,
+  content: BotDocContent,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type BotDoc = typeof BotDoc.Type;
+
+export const BotGetDocInput = Schema.Struct({
+  botId: BotId,
+  docId: BotDocId,
+});
+export type BotGetDocInput = typeof BotGetDocInput.Type;
+
+export const BotGetDocResult = Schema.Struct({
+  doc: BotDoc,
+});
+export type BotGetDocResult = typeof BotGetDocResult.Type;
+
+export const BotUpsertDocInput = Schema.Struct({
+  botId: BotId,
+  /** Omitted creates a new doc derived from `title`; provided updates that doc. */
+  docId: Schema.optional(BotDocId),
+  title: BotDocTitle,
+  content: BotDocContent,
+});
+export type BotUpsertDocInput = typeof BotUpsertDocInput.Type;
+
+export const BotDeleteDocInput = Schema.Struct({
+  botId: BotId,
+  docId: BotDocId,
+});
+export type BotDeleteDocInput = typeof BotDeleteDocInput.Type;
 
 export const BOT_PROACTIVE_INTERVAL_MINUTES = [30, 60, 240, 1440] as const;
 export const BotProactiveIntervalMinutes = Schema.Literals(BOT_PROACTIVE_INTERVAL_MINUTES);
@@ -436,6 +487,8 @@ export const Bot = Schema.Struct({
   outboundWebhook: Schema.optional(BotOutboundWebhook),
   /** Reusable skills installed individually on this bot. */
   skills: Schema.optional(ForwardCompatibleArray(BotSkillSummary)),
+  /** Named Markdown knowledge-base documents owned by this bot. */
+  docs: Schema.optional(ForwardCompatibleArray(BotDocSummary)),
   /** Optional Google Meet bot settings and active/recent sessions. */
   meeting: Schema.optional(BotMeetingChannel),
   /** Optional autonomous proactive check-in (heartbeat) settings. */

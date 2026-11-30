@@ -196,6 +196,29 @@ const layerFor = (threadId: ThreadId) =>
                 override message = "Skill not found.";
               })() as never,
             ),
+      getDocForThread: ({ threadId: id, doc }) =>
+        id === homeThread && doc === "plan-mayo"
+          ? Effect.succeed({
+              id: "plan-mayo",
+              title: "Plan Mayo",
+              content: "# Plan\n\n- Paso 1",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            })
+          : Effect.fail(
+              new (class extends Error {
+                override message = "Document not found.";
+              })() as never,
+            ),
+      upsertDocForThread: ({ title, content }) =>
+        Effect.succeed({
+          id: "plan-mayo",
+          title,
+          content,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        }),
+      deleteDocForThread: () => Effect.void,
     }),
   );
 
@@ -301,6 +324,30 @@ it.effect("a bot's home thread reads and rewrites its own notes", () =>
     });
     expect(followupResults[3]).toEqual({ deleted: true });
     expect(followupResults[4]).toMatchObject({ code: "invalid_request" });
+
+    const docResults = yield* callAll(homeThread, [
+      { action: "write_doc", title: "Plan Mayo", content: "# Plan\n\n- Paso 1" },
+      { action: "read_doc", doc: "plan-mayo" },
+      { action: "list_docs" },
+      { action: "delete_doc", doc: "plan-mayo" },
+    ]);
+    expect(docResults[0]).toEqual({
+      doc: {
+        id: "plan-mayo",
+        title: "Plan Mayo",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(docResults[1]).toEqual({
+      doc: {
+        id: "plan-mayo",
+        title: "Plan Mayo",
+        content: "# Plan\n\n- Paso 1",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(docResults[2]).toEqual({ docs: [] });
+    expect(docResults[3]).toEqual({ deleted: true });
   }),
 );
 

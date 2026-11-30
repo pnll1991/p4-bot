@@ -102,6 +102,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsDeleteSkill]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsFetchSkillSource]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsListLocalSkills]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsUpsertDoc]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDeleteDoc]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsSetMeetingConfig]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsTestMeetingConfig]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsSetMeetingChannel]: AuthOrchestrationOperateScope,

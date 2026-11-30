@@ -2162,6 +2162,22 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:list-local-skills",
       tag: WS_METHODS.botsListLocalSkills,
     }),
+    getBotDoc: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:get-doc",
+      tag: WS_METHODS.botsGetDoc,
+    }),
+    upsertBotDoc: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:upsert-doc",
+      tag: WS_METHODS.botsUpsertDoc,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    deleteBotDoc: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:delete-doc",
+      tag: WS_METHODS.botsDeleteDoc,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
     setBotMeetingConfig: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bot:set-meeting-config",
       tag: WS_METHODS.botsSetMeetingConfig,
