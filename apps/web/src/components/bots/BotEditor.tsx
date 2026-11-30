@@ -19,6 +19,7 @@ import {
   type BotComposioConfig,
   type BotMcpServer,
   type BotMcpServerInput,
+  type BotMeetingConfig,
   type BotSkillSummary,
   type EnvironmentId,
   type ModelSelection,
@@ -39,6 +40,7 @@ import {
   PlusIcon,
   SendIcon,
   Trash2Icon,
+  VideoIcon,
   WebhookIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -66,6 +68,11 @@ import { reportBotFailure } from "./botActions";
 import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
 import { BotComposioConfigDialog, formatComposioToolkitLabel } from "./BotComposioConfigDialog";
 import { botTriggers } from "./bots.logic";
+import {
+  BotMeetDialog,
+  formatMeetingProviderLabel,
+  formatMeetingStatusLabel,
+} from "./BotMeetDialog";
 import { BotMcpDialog } from "./BotMcpDialog";
 import { BotField, BotModelFields, useBotModelSelection } from "./BotModelFields";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
@@ -94,11 +101,13 @@ export function BotEditor({
   environmentId,
   bot,
   composio,
+  meetingConfig,
   onDeleted,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: Bot;
   readonly composio?: BotComposioConfig | undefined;
+  readonly meetingConfig?: BotMeetingConfig | undefined;
   readonly onDeleted: () => void;
 }) {
   const gt = useGT();
@@ -335,6 +344,7 @@ export function BotEditor({
         environmentId={environmentId}
         bot={bot}
         composio={composio}
+        meetingConfig={meetingConfig}
         canEdit={canEdit}
       />
     </div>
@@ -724,11 +734,13 @@ function BotIntegrations({
   environmentId,
   bot,
   composio,
+  meetingConfig,
   canEdit,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: Bot;
   readonly composio: BotComposioConfig | undefined;
+  readonly meetingConfig: BotMeetingConfig | undefined;
   readonly canEdit: boolean;
 }) {
   const gt = useGT();
@@ -736,6 +748,7 @@ function BotIntegrations({
   const [configuringComposio, setConfiguringComposio] = useState(false);
   const [configuringTelegram, setConfiguringTelegram] = useState(false);
   const [configuringWebhook, setConfiguringWebhook] = useState(false);
+  const [configuringMeet, setConfiguringMeet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [connectedApps, setConnectedApps] = useState<ReadonlyArray<BotComposioApp>>([]);
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot mcp save" });
@@ -745,12 +758,19 @@ function BotIntegrations({
   const setOutboundWebhook = useAtomCommand(serverEnvironment.setBotOutboundWebhook, {
     label: "bot outbound webhook toggle",
   });
+  const setMeetingChannel = useAtomCommand(serverEnvironment.setBotMeetingChannel, {
+    label: "bot meet toggle",
+  });
   const listComposioApps = useAtomCommand(serverEnvironment.listBotComposioApps, {
     label: "bot editor composio apps",
   });
   const servers = bot.mcpServers ?? [];
   const telegram = bot.telegram;
   const outboundWebhook = bot.outboundWebhook;
+  const meeting = bot.meeting;
+  const meetingConfigured = meetingConfig?.configured === true;
+  const meetingEnabled = meeting?.enabled === true;
+  const activeMeeting = meeting?.activeSession;
   const composioConfigured = composio?.configured === true;
   const composioEnabled = bot.composioEnabled === true;
   const selectedToolkits = bot.composioToolkits ?? [];
@@ -894,6 +914,23 @@ function BotIntegrations({
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       reportBotFailure(gt("Could not update webhook"), squashAtomCommandFailure(result));
+    }
+  };
+
+  const handleToggleMeeting = async () => {
+    if (busy || !meetingConfigured) return;
+    setBusy(true);
+    const result = await setMeetingChannel({
+      environmentId,
+      input: {
+        botId: bot.id,
+        enabled: !meetingEnabled,
+        autoJoinDesktop: meeting?.autoJoinDesktop ?? true,
+      },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not update Google Meet"), squashAtomCommandFailure(result));
     }
   };
 
@@ -1102,6 +1139,66 @@ function BotIntegrations({
           </div>
         </li>
 
+        <li className="flex items-center gap-3 px-4 py-3">
+          <div
+            className={cn(
+              "min-w-0 flex-1 space-y-0.5",
+              meetingConfigured && !meetingEnabled && "opacity-60",
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-medium">
+                <T>Google Meet</T>
+              </p>
+              {activeMeeting ? (
+                <span className="inline-flex items-center gap-1 text-2xs font-medium text-success">
+                  <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                  {formatMeetingStatusLabel(activeMeeting.status, gt)}
+                </span>
+              ) : null}
+            </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {!meetingConfigured ? (
+                <T>Join Google Meet calls automatically and summarize transcripts.</T>
+              ) : activeMeeting ? (
+                gt("{status} · {code}", {
+                  status: formatMeetingStatusLabel(activeMeeting.status, gt),
+                  code: activeMeeting.meetCode,
+                })
+              ) : !meetingEnabled ? (
+                <T>Provider connected · off for this bot</T>
+              ) : meeting?.autoJoinDesktop ? (
+                gt("Auto-join on desktop · {provider}", {
+                  provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall"),
+                })
+              ) : (
+                gt("Manual join · {provider}", {
+                  provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall"),
+                })
+              )}
+            </p>
+          </div>
+          <div className="-me-1.5 flex shrink-0 items-center gap-2">
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canEdit || busy}
+              onClick={() => setConfiguringMeet(true)}
+            >
+              <VideoIcon />
+              {meetingConfigured ? <T>Configure</T> : <T>Set up</T>}
+            </Button>
+            {meetingConfigured ? (
+              <Switch
+                checked={meetingEnabled}
+                disabled={!canEdit || busy}
+                aria-label={gt("Enable Google Meet for this bot")}
+                onCheckedChange={() => void handleToggleMeeting()}
+              />
+            ) : null}
+          </div>
+        </li>
+
         {servers.map((server) => (
           <BotIntegrationRow
             key={server.id}
@@ -1154,6 +1251,14 @@ function BotIntegrations({
           environmentId={environmentId}
           bot={bot}
           onClose={() => setConfiguringWebhook(false)}
+        />
+      ) : null}
+      {configuringMeet ? (
+        <BotMeetDialog
+          environmentId={environmentId}
+          bot={bot}
+          meetingConfig={meetingConfig}
+          onClose={() => setConfiguringMeet(false)}
         />
       ) : null}
     </section>

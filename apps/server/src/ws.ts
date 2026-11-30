@@ -2541,6 +2541,11 @@ export const layerWsRpc = (
         [WS_METHODS.botsDeleteSkill]: (input) => bots.deleteSkill(input),
         [WS_METHODS.botsFetchSkillSource]: (input) => bots.fetchSkillSource(input),
         [WS_METHODS.botsListLocalSkills]: () => bots.listLocalSkills(),
+        [WS_METHODS.botsSetMeetingConfig]: (input) => bots.setMeetingConfig(input),
+        [WS_METHODS.botsTestMeetingConfig]: (input) => bots.testMeetingConfig(input),
+        [WS_METHODS.botsSetMeetingChannel]: (input) => bots.setMeetingChannel(input),
+        [WS_METHODS.botsJoinMeeting]: (input) => bots.joinMeeting(input),
+        [WS_METHODS.botsLeaveMeeting]: (input) => bots.leaveMeeting(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

@@ -393,7 +393,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 8 }]);
+    assert.deepEqual(versions, [{ version: 9 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -616,6 +616,46 @@ it.effect("installs, isolates, toggles, reads, and removes skills per individual
         skillId: "release-checklist",
       });
       assert.isUndefined(removed.bot.skills);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("stores shared meeting config without leaking keys and tracks per-bot auto-join", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const initial = yield* bots.list();
+      assert.equal(initial.meetingConfig?.configured, false);
+      assert.equal(initial.meetingConfig?.provider, "recall");
+
+      const saved = yield* bots.setMeetingConfig({
+        provider: "attendee",
+        baseUrl: "http://localhost:8000",
+        apiKey: "att_secret_1",
+      });
+      assert.deepEqual(saved, {
+        configured: true,
+        provider: "attendee",
+        baseUrl: "http://localhost:8000",
+      });
+      assert.isFalse("apiKey" in saved);
+
+      const bot = (yield* bots.upsert(botInput({ name: "Meet Assistant" }))).bot;
+      const updated = yield* bots.setMeetingChannel({
+        botId: bot.id,
+        enabled: true,
+        autoJoinDesktop: true,
+        displayName: "Paolo's Bot",
+        entryMessage: "Hi, taking notes!",
+      });
+      assert.equal(updated.bot.meeting?.enabled, true);
+      assert.equal(updated.bot.meeting?.autoJoinDesktop, true);
+      assert.equal(updated.bot.meeting?.displayName, "Paolo's Bot");
+      assert.equal(updated.bot.meeting?.entryMessage, "Hi, taking notes!");
+
+      const autoJoinIds = yield* bots.listAutoJoinDesktopBotIds();
+      assert.deepEqual(autoJoinIds, [bot.id]);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

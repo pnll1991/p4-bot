@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 8;
+const BOT_SCHEMA_VERSION = 9;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -95,9 +95,45 @@ export const ensureBotSchema = Effect.gen(function* () {
       PRIMARY KEY (bot_id, skill_id)
     )
   `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_meeting_config (
+      singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+      provider TEXT NOT NULL DEFAULT 'recall',
+      base_url TEXT NOT NULL,
+      api_key TEXT,
+      updated_at TEXT NOT NULL
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_meeting_channels (
+      bot_id TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      auto_join_desktop INTEGER NOT NULL DEFAULT 0,
+      display_name TEXT,
+      entry_message TEXT,
+      updated_at TEXT NOT NULL
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_meeting_sessions (
+      session_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      external_bot_id TEXT NOT NULL,
+      meet_code TEXT NOT NULL,
+      meeting_url TEXT NOT NULL,
+      status TEXT NOT NULL,
+      trigger TEXT NOT NULL DEFAULT 'manual',
+      error_message TEXT,
+      woke_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_triggers_bot ON bot_triggers (bot_id)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_mcp_servers_bot ON bot_mcp_servers (bot_id, sort_order)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_skills_bot ON bot_skills (bot_id, sort_order)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS bot_meeting_sessions_bot ON bot_meeting_sessions (bot_id, created_at DESC)`;
   yield* sql`
     CREATE INDEX IF NOT EXISTS bots_thread ON bots (thread_id) WHERE thread_id IS NOT NULL
   `;

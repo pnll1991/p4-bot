@@ -16,20 +16,29 @@ import {
   type BotFetchSkillSourceResult,
   type BotGetSkillInput,
   type BotGetSkillResult,
+  type BotJoinMeetingInput,
+  type BotLeaveMeetingInput,
   type BotListComposioAppsResult,
   type BotListLocalSkillsResult,
   type BotListResult,
   type BotMcpServerKind,
+  type BotMeetingConfig,
+  type BotMeetingProvider,
+  type BotMeetingSessionStatus,
   type BotMutationResult,
   type BotOutboundWebhookFormat,
   type BotSetComposioConfigInput,
   type BotSetEnabledInput,
+  type BotSetMeetingChannelInput,
+  type BotSetMeetingConfigInput,
   type BotSetOutboundWebhookInput,
   type BotSetSkillEnabledInput,
   type BotSetTelegramChannelInput,
   type BotSkill,
   type BotTestMcpServerInput,
   type BotTestMcpServerResult,
+  type BotTestMeetingConfigInput,
+  type BotTestMeetingConfigResult,
   type BotTestOutboundWebhookInput,
   type BotTestOutboundWebhookResult,
   type BotTestTelegramChannelInput,
@@ -72,6 +81,14 @@ import {
   type RemoteMcpCallResult,
   type RemoteMcpTool,
 } from "./BotMcpClient.ts";
+import {
+  createMeetingBot,
+  defaultMeetingBaseUrl,
+  leaveMeetingBot,
+  parseGoogleMeetUrl,
+  testMeetingProviderConnection,
+  validateMeetingBaseUrl,
+} from "./BotMeetingClient.ts";
 import {
   extractWebhookHostLabel,
   sendBotOutboundWebhook,
@@ -187,6 +204,38 @@ interface BotSkillFullRow {
   readonly source: string | null;
   readonly enabled: number;
   readonly sort_order: number;
+  readonly updated_at: string;
+}
+
+export interface BotMeetingConfigRow {
+  readonly singleton_id: number;
+  readonly provider: BotMeetingProvider;
+  readonly base_url: string;
+  readonly api_key: string | null;
+  readonly updated_at: string;
+}
+
+interface BotMeetingChannelRow {
+  readonly bot_id: string;
+  readonly enabled: number;
+  readonly auto_join_desktop: number;
+  readonly display_name: string | null;
+  readonly entry_message: string | null;
+  readonly updated_at: string;
+}
+
+export interface BotMeetingSessionRow {
+  readonly session_id: string;
+  readonly bot_id: string;
+  readonly provider: BotMeetingProvider;
+  readonly external_bot_id: string;
+  readonly meet_code: string;
+  readonly meeting_url: string;
+  readonly status: BotMeetingSessionStatus;
+  readonly trigger: "manual" | "desktop";
+  readonly error_message: string | null;
+  readonly woke_at: string | null;
+  readonly created_at: string;
   readonly updated_at: string;
 }
 
@@ -356,6 +405,49 @@ export class BotService extends Context.Service<
       readonly threadId: ThreadId;
       readonly skill: string;
     }) => Effect.Effect<BotSkill, BotError>;
+    /** Configures the shared Recall.ai or Attendee meeting bot provider. */
+    readonly setMeetingConfig: (
+      input: BotSetMeetingConfigInput,
+    ) => Effect.Effect<BotMeetingConfig, BotError>;
+    /** Verifies connectivity to the Recall.ai or Attendee API. */
+    readonly testMeetingConfig: (
+      input: BotTestMeetingConfigInput,
+    ) => Effect.Effect<BotTestMeetingConfigResult, BotError>;
+    /** Configures per-bot Google Meet settings including Linux desktop auto-join. */
+    readonly setMeetingChannel: (
+      input: BotSetMeetingChannelInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Sends a bot into a Google Meet call manually or via desktop auto-detect. */
+    readonly joinMeeting: (
+      input: BotJoinMeetingInput,
+      trigger?: "manual" | "desktop",
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Pulls a bot out of an active Google Meet call. */
+    readonly leaveMeeting: (
+      input: BotLeaveMeetingInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Internal runtime read of shared meeting API credentials. */
+    readonly getMeetingConfigSecret: () => Effect.Effect<BotMeetingConfigRow | null, BotError>;
+    /** Internal runtime list of enabled bots with desktop Google Meet auto-join turned on. */
+    readonly listAutoJoinDesktopBotIds: () => Effect.Effect<ReadonlyArray<BotId>, BotError>;
+    /** Returns true if this bot already has an active or recent session for `meetCode`. */
+    readonly hasRecentMeetingSession: (input: {
+      readonly botId: BotId;
+      readonly meetCode: string;
+      readonly sinceIso: string;
+    }) => Effect.Effect<boolean, BotError>;
+    /** Internal runtime list of active Google Meet sessions awaiting status or transcript. */
+    readonly listActiveMeetingSessions: () => Effect.Effect<
+      ReadonlyArray<BotMeetingSessionRow>,
+      BotError
+    >;
+    /** Internal runtime state update for a meeting session. */
+    readonly updateMeetingSessionState: (input: {
+      readonly sessionId: string;
+      readonly status: BotMeetingSessionStatus;
+      readonly errorMessage?: string | null;
+      readonly wokeAt?: string | null;
+    }) => Effect.Effect<void, BotError>;
     /** Internal runtime read for the Telegram bridge. */
     readonly listActiveTelegramChannels: () => Effect.Effect<
       ReadonlyArray<BotTelegramChannelRow>,
@@ -416,6 +508,8 @@ const decodeRow = Effect.fnUntraced(
     telegramRow: BotTelegramChannelRow | undefined,
     outboundWebhookRow: BotOutboundWebhookRow | undefined,
     skillRows: ReadonlyArray<BotSkillSummaryRow>,
+    meetingChannelRow: BotMeetingChannelRow | undefined,
+    meetingSessions: ReadonlyArray<BotMeetingSessionRow>,
   ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
@@ -466,6 +560,38 @@ const decodeRow = Effect.fnUntraced(
       enabled: skill.enabled === 1,
       contentLength: skill.content_length,
     }));
+    const mappedSessions = meetingSessions.slice(0, 5).map((session) => ({
+      id: session.session_id,
+      provider: session.provider,
+      meetCode: session.meet_code,
+      meetingUrl: session.meeting_url,
+      status: session.status,
+      trigger: session.trigger,
+      ...(session.error_message ? { errorMessage: session.error_message } : {}),
+      createdAt: session.created_at,
+      updatedAt: session.updated_at,
+    }));
+    const activeSession = mappedSessions.find(
+      (session) =>
+        session.status === "joining" ||
+        session.status === "in_call" ||
+        session.status === "processing",
+    );
+    const meeting =
+      meetingChannelRow === undefined && mappedSessions.length === 0
+        ? undefined
+        : {
+            enabled: meetingChannelRow?.enabled === 1,
+            autoJoinDesktop: meetingChannelRow?.auto_join_desktop === 1,
+            ...(meetingChannelRow?.display_name
+              ? { displayName: meetingChannelRow.display_name }
+              : {}),
+            ...(meetingChannelRow?.entry_message
+              ? { entryMessage: meetingChannelRow.entry_message }
+              : {}),
+            ...(activeSession === undefined ? {} : { activeSession }),
+            ...(mappedSessions.length === 0 ? {} : { recentSessions: mappedSessions }),
+          };
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -478,6 +604,7 @@ const decodeRow = Effect.fnUntraced(
       ...(telegram === undefined ? {} : { telegram }),
       ...(outboundWebhook === undefined ? {} : { outboundWebhook }),
       ...(skills.length === 0 ? {} : { skills }),
+      ...(meeting === undefined ? {} : { meeting }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -605,6 +732,55 @@ export const layer = Layer.effect(
       return rows[0] ?? null;
     });
 
+    const loadMeetingConfigRow = Effect.fn("BotService.loadMeetingConfigRow")(function* () {
+      const rows = yield* sql<BotMeetingConfigRow>`
+        SELECT * FROM bot_meeting_config WHERE singleton_id = 1
+      `.pipe(NodeSqliteClient.readOnly);
+      return rows[0] ?? null;
+    });
+
+    const loadMeetingChannelsForBots = Effect.fn("BotService.loadMeetingChannelsForBots")(
+      function* (botIds: ReadonlyArray<string>) {
+        const byBot = new Map<string, BotMeetingChannelRow>();
+        if (botIds.length === 0) return byBot;
+        const rows = yield* sql<BotMeetingChannelRow>`
+          SELECT * FROM bot_meeting_channels WHERE bot_id IN ${sql.in(botIds)}
+        `.pipe(NodeSqliteClient.readOnly);
+        for (const row of rows) byBot.set(row.bot_id, row);
+        return byBot;
+      },
+    );
+
+    const loadMeetingSessionsForBots = Effect.fn("BotService.loadMeetingSessionsForBots")(
+      function* (botIds: ReadonlyArray<string>) {
+        const grouped = new Map<string, Array<BotMeetingSessionRow>>();
+        if (botIds.length === 0) return grouped;
+        const rows = yield* sql<BotMeetingSessionRow>`
+          SELECT * FROM bot_meeting_sessions
+          WHERE bot_id IN ${sql.in(botIds)}
+          ORDER BY created_at DESC
+        `.pipe(NodeSqliteClient.readOnly);
+        for (const row of rows) {
+          const list = grouped.get(row.bot_id);
+          if (list) {
+            if (list.length < 5) list.push(row);
+          } else {
+            grouped.set(row.bot_id, [row]);
+          }
+        }
+        return grouped;
+      },
+    );
+
+    const toPublicMeetingConfig = (row: BotMeetingConfigRow | null): BotMeetingConfig => {
+      const provider: BotMeetingProvider = row?.provider === "attendee" ? "attendee" : "recall";
+      return {
+        configured: Boolean(row?.api_key && row.api_key.trim().length > 0),
+        provider,
+        baseUrl: row?.base_url?.trim() || defaultMeetingBaseUrl(provider),
+      };
+    };
+
     const toPublicComposioConfig = (row: BotComposioConfigRow | null): BotComposioConfig => {
       const configured = Boolean(row?.api_key && row.api_key.trim().length > 0);
       return {
@@ -634,8 +810,17 @@ export const layer = Layer.effect(
       const skillsByBot = yield* loadSkillSummaryRowsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load bot skills.", { cause })),
       );
+      const meetingChannelsByBot = yield* loadMeetingChannelsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load meeting settings.", { cause })),
+      );
+      const meetingSessionsByBot = yield* loadMeetingSessionsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load meeting sessions.", { cause })),
+      );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
+      );
+      const meetingConfigRow = yield* loadMeetingConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load meeting config.", { cause })),
       );
       const bots = yield* Effect.forEach(
         rows,
@@ -646,10 +831,16 @@ export const layer = Layer.effect(
             telegramByBot.get(row.bot_id),
             webhookByBot.get(row.bot_id),
             skillsByBot.get(row.bot_id) ?? [],
+            meetingChannelsByBot.get(row.bot_id),
+            meetingSessionsByBot.get(row.bot_id) ?? [],
           ),
         { concurrency: 1 },
       );
-      return { bots, composio: toPublicComposioConfig(composioRow) };
+      return {
+        bots,
+        composio: toPublicComposioConfig(composioRow),
+        meetingConfig: toPublicMeetingConfig(meetingConfigRow),
+      };
     });
 
     const find: BotService["Service"]["find"] = Effect.fn("BotService.find")(function* (id) {
@@ -676,12 +867,24 @@ export const layer = Layer.effect(
       const skillsByBot = yield* loadSkillSummaryRowsForBots([id]).pipe(
         Effect.mapError((cause) => botError("Could not load bot skills.", { botId: id, cause })),
       );
+      const meetingChannelsByBot = yield* loadMeetingChannelsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load meeting settings.", { botId: id, cause }),
+        ),
+      );
+      const meetingSessionsByBot = yield* loadMeetingSessionsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load meeting sessions.", { botId: id, cause }),
+        ),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(id) ?? [],
         telegramByBot.get(id),
         webhookByBot.get(id),
         skillsByBot.get(id) ?? [],
+        meetingChannelsByBot.get(id),
+        meetingSessionsByBot.get(id) ?? [],
       );
     });
 
@@ -706,12 +909,20 @@ export const layer = Layer.effect(
       const skillsByBot = yield* loadSkillSummaryRowsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load bot skills.", { cause })),
       );
+      const meetingChannelsByBot = yield* loadMeetingChannelsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load meeting settings.", { cause })),
+      );
+      const meetingSessionsByBot = yield* loadMeetingSessionsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load meeting sessions.", { cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(botId) ?? [],
         telegramByBot.get(botId),
         webhookByBot.get(botId),
         skillsByBot.get(botId) ?? [],
+        meetingChannelsByBot.get(botId),
+        meetingSessionsByBot.get(botId) ?? [],
       );
     });
 
@@ -895,6 +1106,8 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_outbound_webhooks WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_skills WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_meeting_channels WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_meeting_sessions WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -1479,6 +1692,290 @@ export const layer = Layer.effect(
       return toBotSkill(matched);
     });
 
+    const getMeetingConfigSecret: BotService["Service"]["getMeetingConfigSecret"] = Effect.fn(
+      "BotService.getMeetingConfigSecret",
+    )(function* () {
+      return yield* loadMeetingConfigRow().pipe(
+        Effect.mapError((cause) => botError("Could not load meeting config.", { cause })),
+      );
+    });
+
+    const setMeetingConfig: BotService["Service"]["setMeetingConfig"] = Effect.fn(
+      "BotService.setMeetingConfig",
+    )(function* (input) {
+      const existing = yield* getMeetingConfigSecret();
+      const nextUrl =
+        input.baseUrl?.trim() ||
+        (existing?.provider === input.provider ? existing.base_url.trim() : "") ||
+        defaultMeetingBaseUrl(input.provider);
+      yield* Effect.try({
+        try: () => validateMeetingBaseUrl(nextUrl),
+        catch: (cause) =>
+          botError(cause instanceof Error ? cause.message : "Invalid meeting API URL.", { cause }),
+      });
+      const nextApiKey =
+        input.apiKey === undefined
+          ? (existing?.api_key ?? null)
+          : input.apiKey === null || input.apiKey.trim() === ""
+            ? null
+            : input.apiKey.trim();
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO bot_meeting_config (singleton_id, provider, base_url, api_key, updated_at)
+        VALUES (1, ${input.provider}, ${nextUrl}, ${nextApiKey}, ${now})
+        ON CONFLICT (singleton_id) DO UPDATE SET
+          provider = excluded.provider,
+          base_url = excluded.base_url,
+          api_key = excluded.api_key,
+          updated_at = excluded.updated_at
+      `.pipe(Effect.mapError((cause) => botError("Could not save meeting config.", { cause })));
+      yield* notifyChanged;
+      return toPublicMeetingConfig({
+        singleton_id: 1,
+        provider: input.provider,
+        base_url: nextUrl,
+        api_key: nextApiKey,
+        updated_at: now,
+      });
+    });
+
+    const testMeetingConfig: BotService["Service"]["testMeetingConfig"] = Effect.fn(
+      "BotService.testMeetingConfig",
+    )(function* (input) {
+      const existing = yield* getMeetingConfigSecret();
+      const baseUrl =
+        input.baseUrl?.trim() ||
+        (existing?.provider === input.provider ? existing.base_url.trim() : "") ||
+        defaultMeetingBaseUrl(input.provider);
+      const apiKey =
+        input.apiKey === undefined
+          ? (existing?.api_key?.trim() ?? "")
+          : (input.apiKey?.trim() ?? "");
+      return yield* testMeetingProviderConnection({
+        provider: input.provider,
+        baseUrl,
+        apiKey,
+      }).pipe(Effect.mapError((cause) => botError(cause.message, { cause })));
+    });
+
+    const setMeetingChannel: BotService["Service"]["setMeetingChannel"] = Effect.fn(
+      "BotService.setMeetingChannel",
+    )(function* (input) {
+      yield* load(input.botId);
+      const existingRows = yield* sql<BotMeetingChannelRow>`
+        SELECT * FROM bot_meeting_channels WHERE bot_id = ${input.botId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not load meeting settings.", { botId: input.botId, cause }),
+        ),
+      );
+      const existing = existingRows[0];
+      const nextDisplayName =
+        input.displayName === undefined
+          ? (existing?.display_name ?? null)
+          : input.displayName?.trim() || null;
+      const nextEntryMessage =
+        input.entryMessage === undefined
+          ? (existing?.entry_message ?? null)
+          : input.entryMessage?.trim() || null;
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO bot_meeting_channels (
+          bot_id, enabled, auto_join_desktop, display_name, entry_message, updated_at
+        ) VALUES (
+          ${input.botId}, ${input.enabled ? 1 : 0}, ${input.autoJoinDesktop ? 1 : 0},
+          ${nextDisplayName}, ${nextEntryMessage}, ${now}
+        )
+        ON CONFLICT (bot_id) DO UPDATE SET
+          enabled = excluded.enabled,
+          auto_join_desktop = excluded.auto_join_desktop,
+          display_name = excluded.display_name,
+          entry_message = excluded.entry_message,
+          updated_at = excluded.updated_at
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not save meeting settings.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+      return { bot: yield* load(input.botId) };
+    });
+
+    const joinMeeting: BotService["Service"]["joinMeeting"] = Effect.fn("BotService.joinMeeting")(
+      function* (input, trigger = "manual") {
+        const bot = yield* load(input.botId);
+        if (!bot.enabled) {
+          return yield* botError("This bot is paused. Resume it before joining a Google Meet.", {
+            botId: input.botId,
+          });
+        }
+        const config = yield* getMeetingConfigSecret();
+        if (!config?.api_key?.trim()) {
+          return yield* botError(
+            "Configure your Recall.ai or Attendee API key first in Google Meet settings.",
+            { botId: input.botId },
+          );
+        }
+        const parsed = yield* Effect.try({
+          try: () => parseGoogleMeetUrl(input.meetingUrl),
+          catch: (cause) =>
+            botError(cause instanceof Error ? cause.message : "Invalid Google Meet URL.", {
+              botId: input.botId,
+              cause,
+            }),
+        });
+        const activeExisting = yield* sql<{ session_id: string }>`
+          SELECT session_id FROM bot_meeting_sessions
+          WHERE bot_id = ${input.botId} AND meet_code = ${parsed.meetCode}
+            AND status IN ('joining', 'in_call', 'processing')
+          LIMIT 1
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) =>
+            botError("Could not check active meeting sessions.", { botId: input.botId, cause }),
+          ),
+        );
+        if (activeExisting.length > 0) {
+          return { bot };
+        }
+
+        const displayName = bot.meeting?.displayName?.trim() || bot.name;
+        const created = yield* createMeetingBot({
+          provider: config.provider,
+          baseUrl: config.base_url,
+          apiKey: config.api_key,
+          meetingUrl: parsed.meetingUrl,
+          botName: displayName,
+          entryMessage: bot.meeting?.entryMessage ?? null,
+        }).pipe(Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })));
+
+        const sessionId = `meet:${yield* random
+          .uuidV4()
+          .pipe(
+            Effect.mapError((cause) => botError("Could not generate session id.", { cause })),
+          )}`;
+        const now = iso(yield* DateTime.now);
+        yield* sql`
+          INSERT INTO bot_meeting_sessions (
+            session_id, bot_id, provider, external_bot_id, meet_code, meeting_url,
+            status, trigger, error_message, woke_at, created_at, updated_at
+          ) VALUES (
+            ${sessionId}, ${input.botId}, ${config.provider}, ${created.externalBotId},
+            ${parsed.meetCode}, ${parsed.meetingUrl}, 'joining', ${trigger},
+            NULL, NULL, ${now}, ${now}
+          )
+        `.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not record meeting session.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      },
+    );
+
+    const leaveMeeting: BotService["Service"]["leaveMeeting"] = Effect.fn(
+      "BotService.leaveMeeting",
+    )(function* (input) {
+      yield* load(input.botId);
+      const rows = yield* sql<BotMeetingSessionRow>`
+        SELECT * FROM bot_meeting_sessions
+        WHERE session_id = ${input.sessionId} AND bot_id = ${input.botId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not load meeting session.", { botId: input.botId, cause }),
+        ),
+      );
+      const session = rows[0];
+      if (!session) {
+        return yield* botError("Meeting session not found.", { botId: input.botId });
+      }
+      const config = yield* getMeetingConfigSecret();
+      if (config?.api_key?.trim()) {
+        yield* leaveMeetingBot({
+          provider: session.provider,
+          baseUrl: config.base_url,
+          apiKey: config.api_key,
+          externalBotId: session.external_bot_id,
+        }).pipe(Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })));
+      }
+      yield* sql`
+        UPDATE bot_meeting_sessions
+        SET status = 'left', updated_at = ${iso(yield* DateTime.now)}
+        WHERE session_id = ${input.sessionId}
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not update meeting session.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+      return { bot: yield* load(input.botId) };
+    });
+
+    const listAutoJoinDesktopBotIds: BotService["Service"]["listAutoJoinDesktopBotIds"] = Effect.fn(
+      "BotService.listAutoJoinDesktopBotIds",
+    )(function* () {
+      const rows = yield* sql<{ bot_id: string }>`
+        SELECT m.bot_id FROM bot_meeting_channels m
+        INNER JOIN bots b ON b.bot_id = m.bot_id
+        WHERE b.enabled = 1 AND m.enabled = 1 AND m.auto_join_desktop = 1
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not list auto-join bots.", { cause })),
+      );
+      return rows.map((row) => BotId.make(row.bot_id));
+    });
+
+    const hasRecentMeetingSession: BotService["Service"]["hasRecentMeetingSession"] = Effect.fn(
+      "BotService.hasRecentMeetingSession",
+    )(function* (input) {
+      const rows = yield* sql<{ session_id: string }>`
+        SELECT session_id FROM bot_meeting_sessions
+        WHERE bot_id = ${input.botId} AND meet_code = ${input.meetCode}
+          AND (
+            status IN ('joining', 'in_call', 'processing')
+            OR created_at >= ${input.sinceIso}
+          )
+        LIMIT 1
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not check meeting history.", { botId: input.botId, cause }),
+        ),
+      );
+      return rows.length > 0;
+    });
+
+    const listActiveMeetingSessions: BotService["Service"]["listActiveMeetingSessions"] = Effect.fn(
+      "BotService.listActiveMeetingSessions",
+    )(function* () {
+      return yield* sql<BotMeetingSessionRow>`
+        SELECT * FROM bot_meeting_sessions
+        WHERE status IN ('joining', 'in_call', 'processing')
+        ORDER BY created_at ASC
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not list active meetings.", { cause })),
+      );
+    });
+
+    const updateMeetingSessionState: BotService["Service"]["updateMeetingSessionState"] = Effect.fn(
+      "BotService.updateMeetingSessionState",
+    )(function* (input) {
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        UPDATE bot_meeting_sessions
+        SET status = ${input.status},
+            error_message = CASE WHEN ${input.errorMessage === undefined ? 0 : 1} = 1 THEN ${input.errorMessage ?? null} ELSE error_message END,
+            woke_at = CASE WHEN ${input.wokeAt === undefined ? 0 : 1} = 1 THEN ${input.wokeAt ?? null} ELSE woke_at END,
+            updated_at = ${now}
+        WHERE session_id = ${input.sessionId}
+      `.pipe(Effect.mapError((cause) => botError("Could not update meeting session.", { cause })));
+      yield* notifyChanged;
+    });
+
     const getTelegramChannelSecret: BotService["Service"]["getTelegramChannelSecret"] = Effect.fn(
       "BotService.getTelegramChannelSecret",
     )(function* (botId) {
@@ -1802,6 +2299,16 @@ export const layer = Layer.effect(
       fetchSkillSource,
       listLocalSkills,
       getSkillForThread,
+      setMeetingConfig,
+      testMeetingConfig,
+      setMeetingChannel,
+      joinMeeting,
+      leaveMeeting,
+      getMeetingConfigSecret,
+      listAutoJoinDesktopBotIds,
+      hasRecentMeetingSession,
+      listActiveMeetingSessions,
+      updateMeetingSessionState,
       listActiveTelegramChannels,
       getTelegramChannelSecret,
       pairTelegramChat,

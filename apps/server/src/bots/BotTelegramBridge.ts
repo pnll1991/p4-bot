@@ -1,4 +1,5 @@
 import { CommandId, MessageId, type BotId, type RunId, type ThreadId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,6 +10,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { detectDesktopGoogleMeets, pollMeetingBotStatus } from "./BotMeetingClient.ts";
 import { sendBotOutboundWebhook } from "./BotOutboundWebhookClient.ts";
 import * as BotService from "./BotService.ts";
 import {
@@ -20,6 +22,9 @@ import {
 
 const POLL_TIMEOUT_SECONDS = 25;
 const ERROR_BACKOFF = Duration.seconds(5);
+const MEET_DESKTOP_POLL_INTERVAL = Duration.seconds(6);
+const MEET_SESSION_POLL_INTERVAL = Duration.seconds(10);
+const MEET_AUTO_JOIN_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const MAX_SENT_RUN_IDS = 500;
 
 export const make = Effect.gen(function* () {
@@ -99,6 +104,23 @@ export const make = Effect.gen(function* () {
           }).pipe(Effect.ignore);
           return;
         }
+      }
+
+      // Convenience shortcut: `/meet https://meet.google.com/abc-defg-hij` sends this bot straight into the call.
+      const meetCommandMatch = /^\/meet\s+(\S+)/i.exec(message.text.trim());
+      if (meetCommandMatch?.[1]) {
+        const joined = yield* bots
+          .joinMeeting({ botId, meetingUrl: meetCommandMatch[1] }, "manual")
+          .pipe(Effect.result);
+        yield* telegramSendMessage({
+          token: channel.bot_token,
+          chatId: message.chatId,
+          text:
+            joined._tag === "Success"
+              ? `${bot.name} is joining Google Meet (${meetCommandMatch[1]}). I will send the summary once the call ends.`
+              : `Could not join Google Meet: ${joined.failure.message}`,
+        }).pipe(Effect.ignore);
+        return;
       }
 
       yield* telegramSendTyping({
@@ -287,7 +309,7 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-    // Forward completed bot runs back to their paired Telegram chats.
+    // Forward completed bot runs back to their paired Telegram chats and outbound webhooks.
     const deliveryFibers = yield* FiberMap.make<RunId>();
     yield* forkParked(
       Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
@@ -301,6 +323,164 @@ export const make = Effect.gen(function* () {
           : Effect.void,
       ),
     );
+
+    // Watch Linux desktop windows for open Google Meet tabs when any bot has desktop auto-join enabled.
+    const pollDesktopGoogleMeets = Effect.fn("BotTelegramBridge.pollDesktopGoogleMeets")(
+      function* () {
+        while (true) {
+          yield* Effect.sleep(MEET_DESKTOP_POLL_INTERVAL);
+          const currentSettings = yield* settings.getSettings.pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (!currentSettings?.botsEnabled) continue;
+          const meetingConfig = yield* bots
+            .getMeetingConfigSecret()
+            .pipe(Effect.orElseSucceed(() => null));
+          if (!meetingConfig?.api_key?.trim()) continue;
+          const autoJoinBotIds = yield* bots
+            .listAutoJoinDesktopBotIds()
+            .pipe(Effect.orElseSucceed(() => []));
+          if (autoJoinBotIds.length === 0) continue;
+
+          const detectedCodes = yield* detectDesktopGoogleMeets;
+          if (detectedCodes.length === 0) continue;
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          const sinceIso = DateTime.formatIso(
+            DateTime.makeUnsafe(nowMs - MEET_AUTO_JOIN_COOLDOWN_MS),
+          );
+
+          for (const meetCode of detectedCodes) {
+            for (const botId of autoJoinBotIds) {
+              const alreadyJoined = yield* bots
+                .hasRecentMeetingSession({ botId, meetCode, sinceIso })
+                .pipe(Effect.orElseSucceed(() => true));
+              if (alreadyJoined) continue;
+              const joined = yield* bots
+                .joinMeeting(
+                  { botId, meetingUrl: `https://meet.google.com/${meetCode}` },
+                  "desktop",
+                )
+                .pipe(Effect.result);
+              if (joined._tag === "Failure") {
+                yield* Effect.logWarning("desktop Google Meet auto-join failed", {
+                  botId,
+                  meetCode,
+                  message: joined.failure.message,
+                });
+              }
+            }
+          }
+        }
+      },
+    );
+
+    // Poll active Recall.ai / Attendee meeting bots and wake the T3 bot once the transcript is ready.
+    const pollActiveMeetingSessions = Effect.fn("BotTelegramBridge.pollActiveMeetingSessions")(
+      function* () {
+        while (true) {
+          yield* Effect.sleep(MEET_SESSION_POLL_INTERVAL);
+          const currentSettings = yield* settings.getSettings.pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (!currentSettings?.botsEnabled) continue;
+          const activeSessions = yield* bots
+            .listActiveMeetingSessions()
+            .pipe(Effect.orElseSucceed(() => []));
+          if (activeSessions.length === 0) continue;
+
+          const meetingConfig = yield* bots
+            .getMeetingConfigSecret()
+            .pipe(Effect.orElseSucceed(() => null));
+          if (!meetingConfig?.api_key?.trim()) continue;
+
+          for (const session of activeSessions) {
+            const polled = yield* pollMeetingBotStatus({
+              provider: session.provider,
+              baseUrl: meetingConfig.base_url,
+              apiKey: meetingConfig.api_key,
+              externalBotId: session.external_bot_id,
+            }).pipe(Effect.result);
+
+            if (polled._tag === "Failure") {
+              yield* Effect.logWarning("meeting session poll failed", {
+                sessionId: session.session_id,
+                message: polled.failure.message,
+              });
+              continue;
+            }
+
+            const next = polled.success;
+            if (next.status === "failed") {
+              yield* bots
+                .updateMeetingSessionState({
+                  sessionId: session.session_id,
+                  status: "failed",
+                  errorMessage: next.errorMessage ?? "Meeting bot failed.",
+                })
+                .pipe(Effect.ignore);
+              continue;
+            }
+
+            if (next.status === "completed") {
+              const wokeAt = DateTime.formatIso(DateTime.toUtc(yield* DateTime.now));
+              yield* bots
+                .updateMeetingSessionState({
+                  sessionId: session.session_id,
+                  status: "completed",
+                  wokeAt,
+                })
+                .pipe(Effect.ignore);
+
+              if (session.woke_at !== null) continue;
+
+              const transcriptText = next.transcript?.trim() ?? "";
+              const prompt = transcriptText
+                ? [
+                    `You just finished attending Google Meet (${session.meeting_url}).`,
+                    "Summarize the meeting clearly: key decisions, action items (with owners if mentioned), and open questions. Update your notes with anything important to remember.",
+                    "",
+                    "<meeting_transcript>",
+                    transcriptText,
+                    "</meeting_transcript>",
+                  ].join("\n")
+                : `You just finished attending Google Meet (${session.meeting_url}), but no spoken transcript was captured. Let your owner know briefly.`;
+
+              yield* bots
+                .wakeFor(session.bot_id as BotId, {
+                  reason: `Google Meet (${session.meet_code})`,
+                  prompt,
+                  commandId: CommandId.make(`meet:${session.session_id}`),
+                  messageId: MessageId.make(`meet:${session.session_id}`),
+                  createdBy: "agent",
+                  creationSource: "server",
+                })
+                .pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning("failed to wake bot with meeting transcript", {
+                      sessionId: session.session_id,
+                      cause,
+                    }),
+                  ),
+                );
+              continue;
+            }
+
+            if (next.status !== session.status) {
+              yield* bots
+                .updateMeetingSessionState({
+                  sessionId: session.session_id,
+                  status: next.status,
+                })
+                .pipe(Effect.ignore);
+            }
+          }
+        }
+      },
+    );
+
+    yield* forkParked(pollDesktopGoogleMeets());
+    yield* forkParked(pollActiveMeetingSessions());
   });
 
   return { start };

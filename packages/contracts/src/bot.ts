@@ -216,6 +216,92 @@ export const BotListLocalSkillsResult = Schema.Struct({
 });
 export type BotListLocalSkillsResult = typeof BotListLocalSkillsResult.Type;
 
+export const BotMeetingProvider = Schema.Literals(["recall", "attendee"]);
+export type BotMeetingProvider = typeof BotMeetingProvider.Type;
+
+export const BotMeetingSessionStatus = Schema.Literals([
+  "joining",
+  "in_call",
+  "processing",
+  "completed",
+  "failed",
+  "left",
+]);
+export type BotMeetingSessionStatus = typeof BotMeetingSessionStatus.Type;
+
+export const BotMeetingConfig = Schema.Struct({
+  configured: Schema.Boolean,
+  provider: BotMeetingProvider,
+  baseUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+});
+export type BotMeetingConfig = typeof BotMeetingConfig.Type;
+
+export const BotSetMeetingConfigInput = Schema.Struct({
+  provider: BotMeetingProvider,
+  baseUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+  /** Omitted keeps the stored key; null or empty string clears it. */
+  apiKey: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096)))),
+});
+export type BotSetMeetingConfigInput = typeof BotSetMeetingConfigInput.Type;
+
+export const BotTestMeetingConfigInput = Schema.Struct({
+  provider: BotMeetingProvider,
+  baseUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+  apiKey: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096)))),
+});
+export type BotTestMeetingConfigInput = typeof BotTestMeetingConfigInput.Type;
+
+export const BotTestMeetingConfigResult = Schema.Struct({
+  provider: BotMeetingProvider,
+  ok: Schema.Boolean,
+});
+export type BotTestMeetingConfigResult = typeof BotTestMeetingConfigResult.Type;
+
+export const BotMeetingSession = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  provider: BotMeetingProvider,
+  meetCode: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  meetingUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+  status: BotMeetingSessionStatus,
+  trigger: Schema.Literals(["manual", "desktop"]),
+  errorMessage: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type BotMeetingSession = typeof BotMeetingSession.Type;
+
+export const BotMeetingChannel = Schema.Struct({
+  enabled: Schema.Boolean,
+  autoJoinDesktop: Schema.Boolean,
+  displayName: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  entryMessage: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(300))),
+  activeSession: Schema.optional(BotMeetingSession),
+  recentSessions: Schema.optional(Schema.Array(BotMeetingSession)),
+});
+export type BotMeetingChannel = typeof BotMeetingChannel.Type;
+
+export const BotSetMeetingChannelInput = Schema.Struct({
+  botId: BotId,
+  enabled: Schema.Boolean,
+  autoJoinDesktop: Schema.Boolean,
+  displayName: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
+  entryMessage: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(300)))),
+});
+export type BotSetMeetingChannelInput = typeof BotSetMeetingChannelInput.Type;
+
+export const BotJoinMeetingInput = Schema.Struct({
+  botId: BotId,
+  /** Full `https://meet.google.com/xxx-yyyy-zzz` URL or `xxx-yyyy-zzz` code. */
+  meetingUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+});
+export type BotJoinMeetingInput = typeof BotJoinMeetingInput.Type;
+
+export const BotLeaveMeetingInput = Schema.Struct({
+  botId: BotId,
+  sessionId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotLeaveMeetingInput = typeof BotLeaveMeetingInput.Type;
+
 export const BotTelegramChannel = Schema.Struct({
   enabled: Schema.Boolean,
   hasBotToken: Schema.Boolean,
@@ -326,6 +412,8 @@ export const Bot = Schema.Struct({
   outboundWebhook: Schema.optional(BotOutboundWebhook),
   /** Reusable skills installed individually on this bot. */
   skills: Schema.optional(ForwardCompatibleArray(BotSkillSummary)),
+  /** Optional Google Meet bot settings and active/recent sessions. */
+  meeting: Schema.optional(BotMeetingChannel),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,
@@ -345,6 +433,7 @@ export type BotListInput = typeof BotListInput.Type;
 export const BotListResult = Schema.Struct({
   bots: ForwardCompatibleArray(Bot),
   composio: Schema.optional(BotComposioConfig),
+  meetingConfig: Schema.optional(BotMeetingConfig),
 });
 export type BotListResult = typeof BotListResult.Type;
 
