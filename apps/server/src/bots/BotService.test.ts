@@ -661,3 +661,51 @@ it.effect("stores shared meeting config without leaking keys and tracks per-bot 
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect(
+  "persists proactive config, preserves it on unrelated upserts, and tracks lastCheckAt",
+  () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* Effect.gen(function* () {
+        const bots = yield* BotService.BotService;
+        const created = yield* bots.upsert(
+          botInput({
+            name: "Chief of Staff",
+            proactive: {
+              enabled: true,
+              intervalMinutes: 60,
+              quietStartHour: 22,
+              quietEndHour: 8,
+              focusPrompt: "Urgent client emails",
+            },
+          }),
+        );
+        assert.deepEqual(created.bot.proactive, {
+          enabled: true,
+          intervalMinutes: 60,
+          quietStartHour: 22,
+          quietEndHour: 8,
+          focusPrompt: "Urgent client emails",
+        });
+
+        yield* bots.markProactiveChecked({
+          botId: created.bot.id,
+          checkedAt: "2026-11-30T10:00:00.000Z",
+        });
+        const afterCheck = yield* bots.find(created.bot.id);
+        assert.equal(afterCheck?.proactive?.lastCheckAt, "2026-11-30T10:00:00.000Z");
+
+        // Unrelated edit omitting `proactive` must not wipe proactive settings or lastCheckAt.
+        const renamed = yield* bots.upsert(
+          botInput({
+            id: created.bot.id,
+            name: "Executive Assistant",
+          }),
+        );
+        assert.equal(renamed.bot.proactive?.enabled, true);
+        assert.equal(renamed.bot.proactive?.intervalMinutes, 60);
+        assert.equal(renamed.bot.proactive?.lastCheckAt, "2026-11-30T10:00:00.000Z");
+      }).pipe(Effect.provide(harness.layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);

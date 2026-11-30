@@ -30,7 +30,7 @@ const MAX_SENT_RUN_IDS = 500;
 const TELEGRAM_BUBBLE_DELAY = Duration.millis(320);
 const PROACTIVE_NO_ACTION_SENTINEL = "[[NO_ACTION]]";
 
-function isWithinQuietHours(
+export function isWithinQuietHours(
   localHour: number,
   quietStartHour: number | null | undefined,
   quietEndHour: number | null | undefined,
@@ -43,7 +43,7 @@ function isWithinQuietHours(
     : localHour >= quietStartHour && localHour < quietEndHour;
 }
 
-function isSilentNoActionReply(text: string): boolean {
+export function isSilentNoActionReply(text: string): boolean {
   const trimmed = text.trim();
   return (
     trimmed === PROACTIVE_NO_ACTION_SENTINEL || trimmed.startsWith(PROACTIVE_NO_ACTION_SENTINEL)
@@ -65,7 +65,7 @@ const HEADING_BLOCK_RE = /^#{1,6}\s/;
 const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
 const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s/;
 
-function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
+export function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
   if (text.includes("```") || text.includes("~~~")) {
     return [text];
   }

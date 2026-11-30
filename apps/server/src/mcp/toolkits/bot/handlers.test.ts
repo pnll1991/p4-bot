@@ -77,7 +77,57 @@ const layerFor = (threadId: ThreadId) =>
       getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
     }),
     Layer.mock(ScheduledTaskService.ScheduledTaskService)({
-      list: () => Effect.succeed({ tasks: [] }),
+      list: () =>
+        Effect.succeed({
+          tasks: [
+            {
+              id: "scheduled-task:followup-1" as never,
+              title: "Check Barbara reply",
+              prompt: "Check Gmail for Barbara",
+              enabled: true,
+              schedule: { type: "once", runAt: "2026-01-01T02:00:00.000Z" } as never,
+              projectId: "project:scratch" as never,
+              threadId: null,
+              workspaceStrategy: { type: "root" },
+              modelSelection: bot.modelSelection,
+              runtimeMode: bot.runtimeMode,
+              interactionMode: bot.interactionMode,
+              createdBy: "agent",
+              creationSource: "mcp",
+              createdAt: "2026-01-01T00:00:00.000Z" as never,
+              updatedAt: "2026-01-01T00:00:00.000Z" as never,
+              nextRunAt: "2026-01-01T02:00:00.000Z" as never,
+              lastRunAt: null,
+              lastRunStatus: "never",
+              lastRunError: null,
+              runCount: 0,
+              botId: bot.id,
+            },
+            {
+              id: "scheduled-task:other-bot" as never,
+              title: "Other bot task",
+              prompt: "Should stay hidden",
+              enabled: true,
+              schedule: { type: "once", runAt: "2026-01-01T03:00:00.000Z" } as never,
+              projectId: "project:scratch" as never,
+              threadId: null,
+              workspaceStrategy: { type: "root" },
+              modelSelection: bot.modelSelection,
+              runtimeMode: bot.runtimeMode,
+              interactionMode: bot.interactionMode,
+              createdBy: "agent",
+              creationSource: "mcp",
+              createdAt: "2026-01-01T00:00:00.000Z" as never,
+              updatedAt: "2026-01-01T00:00:00.000Z" as never,
+              nextRunAt: "2026-01-01T03:00:00.000Z" as never,
+              lastRunAt: null,
+              lastRunStatus: "never",
+              lastRunError: null,
+              runCount: 0,
+              botId: BotId.make("bot:other"),
+            },
+          ],
+        }),
       upsert: (input) =>
         Effect.succeed({
           task: {
@@ -213,6 +263,44 @@ it.effect("a bot's home thread reads and rewrites its own notes", () =>
       },
     });
     expect(skillResults[2]).toMatchObject({ code: "invalid_request" });
+
+    const followupResults = yield* callAll(homeThread, [
+      {
+        action: "schedule_followup",
+        title: "Check Barbara reply",
+        prompt: "Check Gmail for Barbara",
+        delayMinutes: 120,
+      },
+      {
+        action: "schedule_followup",
+        title: "Missing timing",
+        prompt: "Should fail",
+      },
+      { action: "list_followups" },
+      { action: "cancel_followup", followupId: "scheduled-task:followup-1" },
+      { action: "cancel_followup", followupId: "scheduled-task:other-bot" },
+    ]);
+    expect(followupResults[0]).toEqual({
+      followup: {
+        id: "scheduled-task:followup-1",
+        title: "Check Barbara reply",
+        nextRunAt: "2026-01-01T02:00:00.000Z",
+      },
+    });
+    expect(followupResults[1]).toMatchObject({ code: "invalid_request" });
+    expect(followupResults[2]).toEqual({
+      followups: [
+        {
+          id: "scheduled-task:followup-1",
+          title: "Check Barbara reply",
+          enabled: true,
+          nextRunAt: "2026-01-01T02:00:00.000Z",
+          prompt: "Check Gmail for Barbara",
+        },
+      ],
+    });
+    expect(followupResults[3]).toEqual({ deleted: true });
+    expect(followupResults[4]).toMatchObject({ code: "invalid_request" });
   }),
 );
 
