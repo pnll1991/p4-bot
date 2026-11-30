@@ -32,11 +32,35 @@ const handlers = {
           };
         }
         const scope = yield* McpInvocationContext.McpInvocationContext;
+        if (input.action === "get_skill") {
+          if (scope.thread === undefined) return yield* notABot();
+          if (!input.skill?.trim()) {
+            return yield* invalid("get_skill needs `skill` (the skill id or name).");
+          }
+          const skill = yield* bots
+            .getSkillForThread({ threadId: scope.thread.threadId, skill: input.skill })
+            .pipe(Effect.mapError(refused));
+          return {
+            skill: {
+              id: skill.id,
+              name: skill.name,
+              description: skill.description,
+              content: skill.content,
+            },
+          };
+        }
         const bot =
           scope.thread === undefined
             ? null
             : yield* bots.findByThread(scope.thread.threadId).pipe(Effect.mapError(refused));
         if (bot === null) return yield* notABot();
+        if (input.action === "list_skills") {
+          return {
+            skills: (bot.skills ?? [])
+              .filter((skill) => skill.enabled)
+              .map(({ id, name, description }) => ({ id, name, description })),
+          };
+        }
         return { bot: { name: bot.name, persona: bot.persona, notes: bot.notes } };
       }),
     ),

@@ -11,15 +11,16 @@ import * as BotService from "../../../bots/BotService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
-export const BOT_READ_ACTIONS = ["get", "list"] as const;
+export const BOT_READ_ACTIONS = ["get", "list", "list_skills", "get_skill"] as const;
 export const BOT_MCP_READ_ACTIONS = ["servers", "list_tools"] as const;
 
 const BotTool = Tool.make("t3_bot", {
   description:
-    "In a bot's home thread: get your name, persona and notes; update_notes replaces your notes (your memory) with `notes`, whole. list: bots here.",
+    "In a bot's home thread: get your name, persona and notes; update_notes replaces your notes (your memory) with `notes`, whole; list_skills lists skills installed on this bot; get_skill returns the full instructions of one installed skill by `skill` id or name. list: bots here.",
   parameters: Schema.Struct({
     action: Schema.Literals([...BOT_READ_ACTIONS, "update_notes"]),
     notes: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH))),
+    skill: Schema.optional(Schema.String),
   }),
   success: Schema.Struct({
     bot: Schema.optional(
@@ -37,6 +38,23 @@ const BotTool = Tool.make("t3_bot", {
           enabled: Schema.Boolean,
         }),
       ),
+    ),
+    skills: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          description: Schema.String,
+        }),
+      ),
+    ),
+    skill: Schema.optional(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        description: Schema.String,
+        content: Schema.String,
+      }),
     ),
   }),
   failure: OrchestratorMcpFailure,

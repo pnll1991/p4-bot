@@ -2535,6 +2535,12 @@ export const layerWsRpc = (
         [WS_METHODS.botsTestTelegramChannel]: (input) => bots.testTelegramChannel(input),
         [WS_METHODS.botsSetOutboundWebhook]: (input) => bots.setOutboundWebhook(input),
         [WS_METHODS.botsTestOutboundWebhook]: (input) => bots.testOutboundWebhook(input),
+        [WS_METHODS.botsGetSkill]: (input) => bots.getSkill(input),
+        [WS_METHODS.botsUpsertSkill]: (input) => bots.upsertSkill(input),
+        [WS_METHODS.botsSetSkillEnabled]: (input) => bots.setSkillEnabled(input),
+        [WS_METHODS.botsDeleteSkill]: (input) => bots.deleteSkill(input),
+        [WS_METHODS.botsFetchSkillSource]: (input) => bots.fetchSkillSource(input),
+        [WS_METHODS.botsListLocalSkills]: () => bots.listLocalSkills(),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

@@ -9,9 +9,15 @@ import {
   type BotConnectComposioAppResult,
   type BotDeleteInput,
   type BotDeleteResult,
+  type BotDeleteSkillInput,
   type BotDisconnectComposioAppInput,
   type BotDisconnectComposioAppResult,
+  type BotFetchSkillSourceInput,
+  type BotFetchSkillSourceResult,
+  type BotGetSkillInput,
+  type BotGetSkillResult,
   type BotListComposioAppsResult,
+  type BotListLocalSkillsResult,
   type BotListResult,
   type BotMcpServerKind,
   type BotMutationResult,
@@ -19,7 +25,9 @@ import {
   type BotSetComposioConfigInput,
   type BotSetEnabledInput,
   type BotSetOutboundWebhookInput,
+  type BotSetSkillEnabledInput,
   type BotSetTelegramChannelInput,
+  type BotSkill,
   type BotTestMcpServerInput,
   type BotTestMcpServerResult,
   type BotTestOutboundWebhookInput,
@@ -27,6 +35,7 @@ import {
   type BotTestTelegramChannelInput,
   type BotTestTelegramChannelResult,
   type BotUpsertInput,
+  type BotUpsertSkillInput,
   type BotWakeInput,
   type BotWakeResult,
   type OrchestrationV2Actor,
@@ -34,6 +43,7 @@ import {
   type ScheduledTaskId,
   ThreadId,
   BOT_NOTES_MAX_LENGTH,
+  BOT_SKILLS_MAX_COUNT,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -68,6 +78,7 @@ import {
   validateOutboundWebhookUrl,
 } from "./BotOutboundWebhookClient.ts";
 import { ensureBotSchema } from "./BotSchema.ts";
+import { discoverLocalBotSkills, fetchRemoteBotSkill, slugifySkillId } from "./BotSkillClient.ts";
 import { telegramGetMe, telegramSendMessage } from "./BotTelegramClient.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -156,6 +167,29 @@ export interface BotOutboundWebhookRow {
   readonly updated_at: string;
 }
 
+interface BotSkillSummaryRow {
+  readonly bot_id: string;
+  readonly skill_id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly source: string | null;
+  readonly enabled: number;
+  readonly content_length: number;
+  readonly sort_order: number;
+}
+
+interface BotSkillFullRow {
+  readonly bot_id: string;
+  readonly skill_id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly content: string;
+  readonly source: string | null;
+  readonly enabled: number;
+  readonly sort_order: number;
+  readonly updated_at: string;
+}
+
 /** What wakes a bot, and the message it leaves in the bot's home thread. */
 interface BotWakeRequest {
   /** Names what woke the bot, such as `schedule "Morning check"`. */
@@ -176,7 +210,7 @@ const fence = (text: string, tag: string) =>
 export function renderWakePrompt(
   bot: Pick<
     Bot,
-    "name" | "persona" | "notes" | "mcpServers" | "composioEnabled" | "composioToolkits"
+    "name" | "persona" | "notes" | "mcpServers" | "composioEnabled" | "composioToolkits" | "skills"
   >,
   reason: string,
   prompt: string,
@@ -200,11 +234,24 @@ export function renderWakePrompt(
             ", ",
           )}. Use the t3_bot_mcp tool (list_tools / call_tool) to inspect and call their tools.`,
         ];
+  const enabledSkills = (bot.skills ?? []).filter((skill) => skill.enabled);
+  const skillsLines =
+    enabledSkills.length === 0
+      ? []
+      : [
+          "Skills installed on you (call t3_bot with action `get_skill` and `skill` to read full instructions before applying one):",
+          ...enabledSkills.map((skill) =>
+            skill.description
+              ? `- ${skill.name} (${skill.id}): ${skill.description}`
+              : `- ${skill.name} (${skill.id})`,
+          ),
+        ];
   return [
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
     `<persona>${fence(bot.persona, "persona")}</persona>`,
     "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
     ...integrationLine,
+    ...skillsLines,
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
     `<notes>${fence(bot.notes, "notes")}</notes>`,
     `Woken by: ${reason}.`,
@@ -284,6 +331,31 @@ export class BotService extends Context.Service<
     readonly getOutboundWebhookSecret: (
       botId: BotId,
     ) => Effect.Effect<BotOutboundWebhookRow | null, BotError>;
+    /** Reads the full SKILL.md content of one skill installed on a bot. */
+    readonly getSkill: (input: BotGetSkillInput) => Effect.Effect<BotGetSkillResult, BotError>;
+    /** Installs or updates a skill on one individual bot. */
+    readonly upsertSkill: (
+      input: BotUpsertSkillInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Enables or disables one installed skill on a bot. */
+    readonly setSkillEnabled: (
+      input: BotSetSkillEnabledInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Removes an installed skill from a bot. */
+    readonly deleteSkill: (
+      input: BotDeleteSkillInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
+    /** Fetches and parses a SKILL.md from GitHub, skills.sh, or a raw URL for preview. */
+    readonly fetchSkillSource: (
+      input: BotFetchSkillSourceInput,
+    ) => Effect.Effect<BotFetchSkillSourceResult, BotError>;
+    /** Scans local agent skill directories on this server so skills can be installed onto bots. */
+    readonly listLocalSkills: () => Effect.Effect<BotListLocalSkillsResult, BotError>;
+    /** Reads one enabled skill for the bot owning `threadId` (used by the t3_bot MCP tool). */
+    readonly getSkillForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly skill: string;
+    }) => Effect.Effect<BotSkill, BotError>;
     /** Internal runtime read for the Telegram bridge. */
     readonly listActiveTelegramChannels: () => Effect.Effect<
       ReadonlyArray<BotTelegramChannelRow>,
@@ -343,6 +415,7 @@ const decodeRow = Effect.fnUntraced(
     mcpRows: ReadonlyArray<BotMcpServerRow>,
     telegramRow: BotTelegramChannelRow | undefined,
     outboundWebhookRow: BotOutboundWebhookRow | undefined,
+    skillRows: ReadonlyArray<BotSkillSummaryRow>,
   ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
@@ -385,6 +458,14 @@ const decodeRow = Effect.fnUntraced(
             ...(hostLabel === undefined ? {} : { hostLabel }),
             notifyOnWakes: outboundWebhookRow.notify_on_wakes === 1,
           };
+    const skills = skillRows.map((skill) => ({
+      id: skill.skill_id,
+      name: skill.name,
+      description: skill.description,
+      ...(skill.source ? { source: skill.source } : {}),
+      enabled: skill.enabled === 1,
+      contentLength: skill.content_length,
+    }));
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -396,6 +477,7 @@ const decodeRow = Effect.fnUntraced(
       ...(composioToolkits.length === 0 ? {} : { composioToolkits }),
       ...(telegram === undefined ? {} : { telegram }),
       ...(outboundWebhook === undefined ? {} : { outboundWebhook }),
+      ...(skills.length === 0 ? {} : { skills }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -496,6 +578,26 @@ export const layer = Layer.effect(
       },
     );
 
+    const loadSkillSummaryRowsForBots = Effect.fn("BotService.loadSkillSummaryRowsForBots")(
+      function* (botIds: ReadonlyArray<string>) {
+        const grouped = new Map<string, Array<BotSkillSummaryRow>>();
+        if (botIds.length === 0) return grouped;
+        const rows = yield* sql<BotSkillSummaryRow>`
+          SELECT bot_id, skill_id, name, description, source, enabled,
+                 LENGTH(content) AS content_length, sort_order
+          FROM bot_skills
+          WHERE bot_id IN ${sql.in(botIds)}
+          ORDER BY sort_order ASC, skill_id ASC
+        `.pipe(NodeSqliteClient.readOnly);
+        for (const row of rows) {
+          const list = grouped.get(row.bot_id);
+          if (list) list.push(row);
+          else grouped.set(row.bot_id, [row]);
+        }
+        return grouped;
+      },
+    );
+
     const loadComposioConfigRow = Effect.fn("BotService.loadComposioConfigRow")(function* () {
       const rows = yield* sql<BotComposioConfigRow>`
         SELECT * FROM bot_composio_config WHERE singleton_id = 1
@@ -529,6 +631,9 @@ export const layer = Layer.effect(
       const webhookByBot = yield* loadOutboundWebhookRowsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load outbound webhooks.", { cause })),
       );
+      const skillsByBot = yield* loadSkillSummaryRowsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load bot skills.", { cause })),
+      );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
       );
@@ -540,6 +645,7 @@ export const layer = Layer.effect(
             mcpByBot.get(row.bot_id) ?? [],
             telegramByBot.get(row.bot_id),
             webhookByBot.get(row.bot_id),
+            skillsByBot.get(row.bot_id) ?? [],
           ),
         { concurrency: 1 },
       );
@@ -567,11 +673,15 @@ export const layer = Layer.effect(
           botError("Could not load outbound webhook.", { botId: id, cause }),
         ),
       );
+      const skillsByBot = yield* loadSkillSummaryRowsForBots([id]).pipe(
+        Effect.mapError((cause) => botError("Could not load bot skills.", { botId: id, cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(id) ?? [],
         telegramByBot.get(id),
         webhookByBot.get(id),
+        skillsByBot.get(id) ?? [],
       );
     });
 
@@ -593,11 +703,15 @@ export const layer = Layer.effect(
       const webhookByBot = yield* loadOutboundWebhookRowsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load outbound webhook.", { cause })),
       );
+      const skillsByBot = yield* loadSkillSummaryRowsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load bot skills.", { cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(botId) ?? [],
         telegramByBot.get(botId),
         webhookByBot.get(botId),
+        skillsByBot.get(botId) ?? [],
       );
     });
 
@@ -780,6 +894,7 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_mcp_servers WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_outbound_webhooks WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_skills WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -1191,6 +1306,179 @@ export const layer = Layer.effect(
       }).pipe(Effect.mapError((cause) => botError(cause.message, { botId: input.botId, cause })));
     });
 
+    const toBotSkill = (row: BotSkillFullRow): BotSkill => ({
+      id: row.skill_id,
+      name: row.name,
+      description: row.description,
+      content: row.content,
+      ...(row.source ? { source: row.source } : {}),
+      enabled: row.enabled === 1,
+    });
+
+    const getSkill: BotService["Service"]["getSkill"] = Effect.fn("BotService.getSkill")(
+      function* (input) {
+        const rows = yield* sql<BotSkillFullRow>`
+          SELECT * FROM bot_skills WHERE bot_id = ${input.botId} AND skill_id = ${input.skillId}
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) =>
+            botError("Could not load bot skill.", { botId: input.botId, cause }),
+          ),
+        );
+        if (rows[0] === undefined) {
+          return yield* botError("Skill not found on this bot.", { botId: input.botId });
+        }
+        return { skill: toBotSkill(rows[0]) };
+      },
+    );
+
+    const upsertSkill: BotService["Service"]["upsertSkill"] = Effect.fn("BotService.upsertSkill")(
+      function* (input) {
+        yield* load(input.botId);
+        const existingRows = yield* sql<{ skill_id: string; sort_order: number }>`
+          SELECT skill_id, sort_order FROM bot_skills WHERE bot_id = ${input.botId}
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) =>
+            botError("Could not read bot skills.", { botId: input.botId, cause }),
+          ),
+        );
+        const existingIds = new Set(existingRows.map((row) => row.skill_id));
+        const isUpdate = input.skillId !== undefined && existingIds.has(input.skillId);
+        if (!isUpdate && existingRows.length >= BOT_SKILLS_MAX_COUNT) {
+          return yield* botError(
+            `Each bot can have at most ${BOT_SKILLS_MAX_COUNT} installed skills.`,
+            { botId: input.botId },
+          );
+        }
+
+        let skillId = input.skillId?.trim();
+        if (!skillId) {
+          const baseSlug = slugifySkillId(input.name);
+          skillId = baseSlug;
+          let counter = 2;
+          while (existingIds.has(skillId)) {
+            skillId = `${baseSlug.slice(0, 56)}-${counter}`;
+            counter += 1;
+          }
+        }
+
+        const existingSort = existingRows.find((row) => row.skill_id === skillId)?.sort_order;
+        const nextSort =
+          existingSort ?? existingRows.reduce((max, row) => Math.max(max, row.sort_order), -1) + 1;
+        const sourceValue = input.source === undefined ? undefined : input.source?.trim() || null;
+        const now = iso(yield* DateTime.now);
+
+        yield* sql`
+          INSERT INTO bot_skills (
+            bot_id, skill_id, name, description, content, source, enabled, sort_order, updated_at
+          ) VALUES (
+            ${input.botId}, ${skillId}, ${input.name.trim()}, ${input.description.trim()},
+            ${input.content.trim()}, ${sourceValue ?? null}, ${input.enabled ? 1 : 0},
+            ${nextSort}, ${now}
+          )
+          ON CONFLICT (bot_id, skill_id) DO UPDATE SET
+            name = excluded.name,
+            description = excluded.description,
+            content = excluded.content,
+            source = CASE WHEN ${sourceValue === undefined ? 0 : 1} = 1 THEN excluded.source ELSE bot_skills.source END,
+            enabled = excluded.enabled,
+            updated_at = excluded.updated_at
+        `.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not save bot skill.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      },
+    );
+
+    const setSkillEnabled: BotService["Service"]["setSkillEnabled"] = Effect.fn(
+      "BotService.setSkillEnabled",
+    )(function* (input) {
+      yield* load(input.botId);
+      const updated = yield* sql<{ skill_id: string }>`
+        UPDATE bot_skills
+        SET enabled = ${input.enabled ? 1 : 0}, updated_at = ${iso(yield* DateTime.now)}
+        WHERE bot_id = ${input.botId} AND skill_id = ${input.skillId}
+        RETURNING skill_id
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not update bot skill.", { botId: input.botId, cause }),
+        ),
+      );
+      if (updated.length === 0) {
+        return yield* botError("Skill not found on this bot.", { botId: input.botId });
+      }
+      yield* notifyChanged;
+      return { bot: yield* load(input.botId) };
+    });
+
+    const deleteSkill: BotService["Service"]["deleteSkill"] = Effect.fn("BotService.deleteSkill")(
+      function* (input) {
+        yield* load(input.botId);
+        yield* sql`
+          DELETE FROM bot_skills WHERE bot_id = ${input.botId} AND skill_id = ${input.skillId}
+        `.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not remove bot skill.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      },
+    );
+
+    const fetchSkillSource: BotService["Service"]["fetchSkillSource"] = Effect.fn(
+      "BotService.fetchSkillSource",
+    )(function* (input) {
+      return yield* fetchRemoteBotSkill(input.source).pipe(
+        Effect.mapError((cause) => botError(cause.message, { cause })),
+      );
+    });
+
+    const listLocalSkills: BotService["Service"]["listLocalSkills"] = Effect.fn(
+      "BotService.listLocalSkills",
+    )(function* () {
+      const skills = yield* discoverLocalBotSkills().pipe(
+        Effect.mapError((cause) => botError(cause.message, { cause })),
+      );
+      return { skills };
+    });
+
+    const getSkillForThread: BotService["Service"]["getSkillForThread"] = Effect.fn(
+      "BotService.getSkillForThread",
+    )(function* (input) {
+      const bot = yield* findByThread(input.threadId);
+      if (bot === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const rows = yield* sql<BotSkillFullRow>`
+        SELECT * FROM bot_skills
+        WHERE bot_id = ${bot.id} AND enabled = 1
+        ORDER BY sort_order ASC, skill_id ASC
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not load bot skills.", { botId: bot.id, cause }),
+        ),
+      );
+      const needle = input.skill.trim().toLowerCase();
+      const matched = rows.find(
+        (row) => row.skill_id.toLowerCase() === needle || row.name.toLowerCase() === needle,
+      );
+      if (!matched) {
+        return yield* botError(
+          `No enabled skill matching "${input.skill}" is installed on this bot.`,
+          {
+            botId: bot.id,
+          },
+        );
+      }
+      return toBotSkill(matched);
+    });
+
     const getTelegramChannelSecret: BotService["Service"]["getTelegramChannelSecret"] = Effect.fn(
       "BotService.getTelegramChannelSecret",
     )(function* (botId) {
@@ -1507,6 +1795,13 @@ export const layer = Layer.effect(
       setOutboundWebhook,
       testOutboundWebhook,
       getOutboundWebhookSecret,
+      getSkill,
+      upsertSkill,
+      setSkillEnabled,
+      deleteSkill,
+      fetchSkillSource,
+      listLocalSkills,
+      getSkillForThread,
       listActiveTelegramChannels,
       getTelegramChannelSecret,
       pairTelegramChat,
