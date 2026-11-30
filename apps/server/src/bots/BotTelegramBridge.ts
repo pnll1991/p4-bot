@@ -26,6 +26,43 @@ const MEET_DESKTOP_POLL_INTERVAL = Duration.seconds(6);
 const MEET_SESSION_POLL_INTERVAL = Duration.seconds(10);
 const MEET_AUTO_JOIN_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const MAX_SENT_RUN_IDS = 500;
+const TELEGRAM_BUBBLE_DELAY = Duration.millis(320);
+
+const HEADING_BLOCK_RE = /^#{1,6}\s/;
+const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s/;
+
+function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
+  if (text.includes("```") || text.includes("~~~")) {
+    return [text];
+  }
+  const rawBlocks = text
+    .split(/\r?\n[ \t]*\r?\n+/)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0);
+  if (rawBlocks.length < 2) {
+    return [text];
+  }
+
+  const merged: string[] = [];
+  for (let index = 0; index < rawBlocks.length; index += 1) {
+    let block = rawBlocks[index]!;
+    while (index + 1 < rawBlocks.length) {
+      const next = rawBlocks[index + 1]!;
+      const isHeading = HEADING_BLOCK_RE.test(block) && !block.includes("\n");
+      const isLeadIn =
+        !block.includes("\n") &&
+        block.length <= 140 &&
+        block.endsWith(":") &&
+        STRUCTURED_CONTINUATION_RE.test(next);
+      if (!isHeading && !isLeadIn) break;
+      block = `${block}\n\n${next}`;
+      index += 1;
+    }
+    merged.push(block);
+  }
+
+  return merged.length >= 2 && merged.length <= 4 ? merged : [text];
+}
 
 export const make = Effect.gen(function* () {
   const bots = yield* BotService.BotService;
@@ -235,11 +272,27 @@ export const make = Effect.gen(function* () {
       }
 
       if (shouldSendTelegram && channel && channel.chat_id) {
-        yield* telegramSendMessage({
-          token: channel.bot_token,
-          chatId: channel.chat_id,
-          text: replyText,
-        }).pipe(
+        const chatId = channel.chat_id;
+        const bubbles = status === "completed" ? splitTelegramReplyBubbles(replyText) : [replyText];
+        yield* Effect.forEach(
+          bubbles,
+          (bubble, index) =>
+            Effect.gen(function* () {
+              if (index > 0) {
+                yield* telegramSendTyping({
+                  token: channel.bot_token,
+                  chatId,
+                }).pipe(Effect.ignore);
+                yield* Effect.sleep(TELEGRAM_BUBBLE_DELAY);
+              }
+              yield* telegramSendMessage({
+                token: channel.bot_token,
+                chatId,
+                text: bubble,
+              });
+            }),
+          { discard: true },
+        ).pipe(
           Effect.catch((cause) =>
             Effect.logWarning("telegram reply delivery failed", { threadId, runId, cause }),
           ),

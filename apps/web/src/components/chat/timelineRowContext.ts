@@ -2,6 +2,7 @@ import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import type {
+  Bot,
   ProviderApprovalDecision,
   ResponseContextRecord,
   RuntimeRequestId,
@@ -106,6 +107,8 @@ export interface TimelineRowSharedState {
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
+  bot?: Bot | null | undefined;
+  botCleanChat?: boolean | undefined;
 }
 
 export interface TimelineRowActivityState {

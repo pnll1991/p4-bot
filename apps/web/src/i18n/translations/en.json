@@ -3435,6 +3435,7 @@
     },
     " through a linked environment."
   ],
+  "051acc34eaf9d1df": "Activity",
   "181a2406d8c46900": "Bot settings",
   "601807baf4e25b94": "Preview {name}",
   "922a18febd2c86d7": "Preview image",
@@ -4524,11 +4525,11 @@
   "04dd955e428e1430": "Sending attachment",
   "d56fa7a67d6daa37": "Preview {label}",
   "d4864819331ed9fc": "Download {label}",
+  "c036ab3d20c54b5b": "You",
   "d1ab094d4aacaed7": "Started chat",
   "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "The snapshot is too large to copy.",
-  "c036ab3d20c54b5b": "You",
   "6b2294cfd43aee15": "{name} (guest)",
   "d1d1fed744318218": "Steer · waiting to be read",
   "75948010e112a8f4": "Steer",
@@ -4545,6 +4546,7 @@
       "v": "v"
     }
   ],
+  "c31531961f3c8513": "via Telegram",
   "31c5a7eb89641aba": "Edit from here",
   "918cd5477d0c0e9b": "Show full message",
   "513b0929ca7dde1b": "Tool input\n{input}",
@@ -4647,6 +4649,8 @@
   "36fb7b9046d2e288": "Tool calls",
   "e81991d4a58ce959": "Setup script",
   "512e5f7d08325a74": "Background setup is still running: {scriptName}. Show setup progress.",
+  "e9b38212eb281365": "Compacting…",
+  "2419868c801135b8": "Typing…",
   "ff6edf13509031be": "Setting up worktree…",
   "eb06160a98c4dd18": [
     "Working for ",
@@ -4664,7 +4668,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Compacting…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Effort",
   "7a709deb4103b08b": "Reasoning effort",

@@ -3434,6 +3434,7 @@
     },
     " przez powiązane środowisko."
   ],
+  "051acc34eaf9d1df": "Aktywność",
   "181a2406d8c46900": "Ustawienia bota",
   "601807baf4e25b94": "Podgląd {name}",
   "922a18febd2c86d7": "Podgląd obrazu",
@@ -4496,11 +4497,11 @@
   "04dd955e428e1430": "Wysyłanie załącznika",
   "d56fa7a67d6daa37": "Podejrzyj {label}",
   "d4864819331ed9fc": "Pobierz {label}",
+  "c036ab3d20c54b5b": "Ty",
   "d1ab094d4aacaed7": "Rozpoczęto czat",
   "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "Migawka jest za duża, aby ją skopiować.",
-  "c036ab3d20c54b5b": "Ty",
   "6b2294cfd43aee15": "{name} (gość)",
   "d1d1fed744318218": "Sterowanie · czeka na odczytanie",
   "75948010e112a8f4": "Steruj",
@@ -4517,6 +4518,7 @@
       "v": "v"
     }
   ],
+  "c31531961f3c8513": "przez Telegram",
   "31c5a7eb89641aba": "Edytuj od tego miejsca",
   "918cd5477d0c0e9b": "Pokaż pełną wiadomość",
   "513b0929ca7dde1b": "Wejście narzędzia\n{input}",
@@ -4619,6 +4621,8 @@
   "36fb7b9046d2e288": "Wywołania narzędzi",
   "e81991d4a58ce959": "Skrypt konfiguracji",
   "512e5f7d08325a74": "Konfiguracja w tle nadal działa: {scriptName}. Pokaż postęp konfiguracji.",
+  "e9b38212eb281365": "Kompaktowanie…",
+  "2419868c801135b8": "Pisze…",
   "ff6edf13509031be": "Konfigurowanie worktree…",
   "eb06160a98c4dd18": [
     "Działa od ",
@@ -4636,7 +4640,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Kompaktowanie…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Wysiłek",
   "7a709deb4103b08b": "Wysiłek rozumowania",

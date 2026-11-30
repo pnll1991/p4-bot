@@ -3435,6 +3435,7 @@
     },
     " via en länkad miljö."
   ],
+  "051acc34eaf9d1df": "Aktivitet",
   "181a2406d8c46900": "Botinställningar",
   "601807baf4e25b94": "Förhandsvisa {name}",
   "922a18febd2c86d7": "Förhandsvisa bild",
@@ -4523,11 +4524,11 @@
   "04dd955e428e1430": "Skickar bilaga",
   "d56fa7a67d6daa37": "Förhandsvisa {label}",
   "d4864819331ed9fc": "Ladda ned {label}",
+  "c036ab3d20c54b5b": "Du",
   "d1ab094d4aacaed7": "Chatt startad",
   "ae4ee49c01c45edf": "Bot",
   "f8dfafaf42c3a957": "Agent",
   "0647cef26e3b1fa5": "Ögonblicksbilden är för stor för att kopieras.",
-  "c036ab3d20c54b5b": "Du",
   "6b2294cfd43aee15": "{name} (gäst)",
   "d1d1fed744318218": "Omstyrning · väntar på att läsas",
   "75948010e112a8f4": "Omstyrning",
@@ -4544,6 +4545,7 @@
       "v": "v"
     }
   ],
+  "c31531961f3c8513": "via Telegram",
   "31c5a7eb89641aba": "Redigera härifrån",
   "918cd5477d0c0e9b": "Visa hela meddelandet",
   "513b0929ca7dde1b": "Verktygsindata\n{input}",
@@ -4646,6 +4648,8 @@
   "36fb7b9046d2e288": "Verktygsanrop",
   "e81991d4a58ce959": "Konfigurationsskript",
   "512e5f7d08325a74": "Konfigurationen i bakgrunden körs fortfarande: {scriptName}. Visa förloppet.",
+  "e9b38212eb281365": "Komprimerar…",
+  "2419868c801135b8": "Skriver…",
   "ff6edf13509031be": "Konfigurerar worktree…",
   "eb06160a98c4dd18": [
     "Har arbetat i ",
@@ -4663,7 +4667,6 @@
       "i": 1
     }
   ],
-  "e9b38212eb281365": "Komprimerar…",
   "e49d80b76b38931e": "Agent",
   "ff3e8c9011c8bf04": "Ansträngning",
   "7a709deb4103b08b": "Resonemangsnivå",

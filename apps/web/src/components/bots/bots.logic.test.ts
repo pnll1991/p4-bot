@@ -2,12 +2,15 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Bot, ScheduledTask } from "@t3tools/contracts";
 
 import {
+  botReplyBubbleBlocks,
   botStatus,
   botStatusLabel,
   botTriggers,
   isBotThreadWorking,
+  isDirectOwnerBotWake,
   parseBotWakeMessage,
   sortBots,
+  splitBotReplyIntoBubbles,
 } from "./bots.logic";
 
 const NOW = Date.parse("2026-11-28T12:00:00.000Z");
@@ -98,6 +101,75 @@ describe("home thread", () => {
       prompt: "Check failing builds.",
       isKickoff: false,
     });
+    const telegramWithSkills = [
+      "You are Ada, a bot in T3 Code. Your owner wrote who you are and what you do:",
+      "<persona>Watches CI</persona>",
+      "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
+      "Conversation style: You are chatting in a clean direct-message view (like WhatsApp).",
+      "External MCP integrations enabled for you: Linear (http).",
+      "Skills installed on you:",
+      "- Triage (triage)",
+      "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
+      "<notes>seen #1</notes>",
+      "Woken by: Telegram message from Paolo.",
+      "",
+      "---",
+      "",
+      "Any blockers today?",
+    ].join("\n");
+    const parsedTelegram = parseBotWakeMessage(telegramWithSkills);
+    expect(parsedTelegram).toEqual({
+      botName: "Ada",
+      reason: "Telegram message from Paolo",
+      prompt: "Any blockers today?",
+      isKickoff: false,
+    });
+    expect(isDirectOwnerBotWake(parsedTelegram!)).toBe(true);
+    expect(isDirectOwnerBotWake(parseBotWakeMessage(kickoff)!)).toBe(false);
+    expect(isDirectOwnerBotWake(parseBotWakeMessage(scheduled)!)).toBe(false);
     expect(parseBotWakeMessage("Hello Ada!")).toBeNull();
+  });
+
+  it("splits bot replies into paragraph bubbles without breaking fences or list lead-ins", () => {
+    expect(
+      splitBotReplyIntoBubbles(
+        "Hola! Soy Aria, tu asistente personal.\n\n¿Qué te gustaría revisar primero hoy?",
+      ),
+    ).toEqual(["Hola! Soy Aria, tu asistente personal.", "¿Qué te gustaría revisar primero hoy?"]);
+
+    expect(
+      splitBotReplyIntoBubbles(
+        [
+          "Revisé tus pendientes urgentes:",
+          "",
+          "- Factura AWS ($142)",
+          "- Diseño a las 15:00",
+          "",
+          "¿Querés que agende el recordatorio?",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "Revisé tus pendientes urgentes:\n\n- Factura AWS ($142)\n- Diseño a las 15:00",
+      "¿Querés que agende el recordatorio?",
+    ]);
+
+    expect(
+      splitBotReplyIntoBubbles(
+        [
+          "Probá este comando:",
+          "",
+          "```bash",
+          "curl -s https://example.com",
+          "",
+          "echo ok",
+          "```",
+        ].join("\n"),
+      ),
+    ).toEqual(["Probá este comando:\n\n```bash\ncurl -s https://example.com\n\necho ok\n```"]);
+
+    expect(botReplyBubbleBlocks("Ok.\n\nOk.")).toEqual([
+      { key: "offset:0", text: "Ok." },
+      { key: "offset:5", text: "Ok." },
+    ]);
   });
 });

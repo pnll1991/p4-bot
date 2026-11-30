@@ -96,11 +96,16 @@ export function useSidebarBots(): {
 }
 
 /** The bot whose home thread is open, or null if this is a normal thread or bots are off. */
-export function useBotForThread(environmentId: EnvironmentId, threadId: ThreadId): Bot | null {
+export function useBotForThread(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | null,
+): Bot | null {
   const botEnvironmentIds = useBotEnvironmentIds();
-  const enabled = botEnvironmentIds.includes(environmentId);
+  const enabled = threadId !== null && botEnvironmentIds.includes(environmentId);
   const bots = useEnvironmentQuery(
     enabled ? serverEnvironment.botsLive({ environmentId, input: {} }) : null,
   );
-  return bots.data?.bots.find((bot) => bot.threadId === threadId) ?? null;
+  return threadId === null
+    ? null
+    : (bots.data?.bots.find((bot) => bot.threadId === threadId) ?? null);
 }

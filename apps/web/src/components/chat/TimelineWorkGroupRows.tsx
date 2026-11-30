@@ -43,6 +43,7 @@ import {
 } from "./timelineRowContext";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { BotAvatar } from "../bots/BotStatusLine";
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
@@ -342,9 +343,27 @@ function ExpandedWorkGroupEntries({
 const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
+  const ctx = use(TimelineRowCtx);
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
+  if (ctx.botCleanChat && ctx.bot) {
+    return (
+      <div className="flex items-center gap-2.5 px-1 py-0.5">
+        <BotAvatar
+          name={ctx.bot.name}
+          avatar={ctx.bot.avatar}
+          seed={ctx.bot.id}
+          paused={!ctx.bot.enabled}
+          className="size-7 rounded-xl"
+        />
+        <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2 text-xs text-muted-foreground shadow-2xs dark:bg-muted/45">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-muted-foreground/70" />
+          {compacting ? <T>Compacting…</T> : <T>Typing…</T>}
+        </div>
+      </div>
+    );
+  }
   const shimmer = isPreparingWorktree || compacting;
   const label = isPreparingWorktree ? (
     <T>Setting up worktree…</T>
