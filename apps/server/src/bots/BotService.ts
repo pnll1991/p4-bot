@@ -239,6 +239,17 @@ export interface BotMeetingSessionRow {
   readonly updated_at: string;
 }
 
+interface BotProactiveConfigRow {
+  readonly bot_id: string;
+  readonly enabled: number;
+  readonly interval_minutes: number;
+  readonly quiet_start_hour: number | null;
+  readonly quiet_end_hour: number | null;
+  readonly focus_prompt: string | null;
+  readonly last_check_at: string | null;
+  readonly updated_at: string;
+}
+
 /** What wakes a bot, and the message it leaves in the bot's home thread. */
 interface BotWakeRequest {
   /** Names what woke the bot, such as `schedule "Morning check"`. */
@@ -492,6 +503,11 @@ export class BotService extends Context.Service<
       readonly tool: string;
       readonly arguments?: Record<string, unknown>;
     }) => Effect.Effect<RemoteMcpCallResult, BotError>;
+    /** Records the timestamp of the latest proactive check-in for a bot. */
+    readonly markProactiveChecked: (input: {
+      readonly botId: BotId;
+      readonly checkedAt: string;
+    }) => Effect.Effect<void, BotError>;
   }
 >()("t3/bots/BotService") {}
 
@@ -512,6 +528,7 @@ const decodeRow = Effect.fnUntraced(
     skillRows: ReadonlyArray<BotSkillSummaryRow>,
     meetingChannelRow: BotMeetingChannelRow | undefined,
     meetingSessions: ReadonlyArray<BotMeetingSessionRow>,
+    proactiveRow: BotProactiveConfigRow | undefined,
   ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
@@ -594,6 +611,21 @@ const decodeRow = Effect.fnUntraced(
             ...(activeSession === undefined ? {} : { activeSession }),
             ...(mappedSessions.length === 0 ? {} : { recentSessions: mappedSessions }),
           };
+    const proactive =
+      proactiveRow === undefined
+        ? undefined
+        : {
+            enabled: proactiveRow.enabled === 1,
+            intervalMinutes: proactiveRow.interval_minutes,
+            ...(proactiveRow.quiet_start_hour === null
+              ? {}
+              : { quietStartHour: proactiveRow.quiet_start_hour }),
+            ...(proactiveRow.quiet_end_hour === null
+              ? {}
+              : { quietEndHour: proactiveRow.quiet_end_hour }),
+            ...(proactiveRow.focus_prompt ? { focusPrompt: proactiveRow.focus_prompt } : {}),
+            ...(proactiveRow.last_check_at ? { lastCheckAt: proactiveRow.last_check_at } : {}),
+          };
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -607,6 +639,7 @@ const decodeRow = Effect.fnUntraced(
       ...(outboundWebhook === undefined ? {} : { outboundWebhook }),
       ...(skills.length === 0 ? {} : { skills }),
       ...(meeting === undefined ? {} : { meeting }),
+      ...(proactive === undefined ? {} : { proactive }),
       threadId: row.thread_id,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -774,6 +807,18 @@ export const layer = Layer.effect(
       },
     );
 
+    const loadProactiveRowsForBots = Effect.fn("BotService.loadProactiveRowsForBots")(function* (
+      botIds: ReadonlyArray<string>,
+    ) {
+      const byBot = new Map<string, BotProactiveConfigRow>();
+      if (botIds.length === 0) return byBot;
+      const rows = yield* sql<BotProactiveConfigRow>`
+        SELECT * FROM bot_proactive_configs WHERE bot_id IN ${sql.in(botIds)}
+      `.pipe(NodeSqliteClient.readOnly);
+      for (const row of rows) byBot.set(row.bot_id, row);
+      return byBot;
+    });
+
     const toPublicMeetingConfig = (row: BotMeetingConfigRow | null): BotMeetingConfig => {
       const provider: BotMeetingProvider = row?.provider === "attendee" ? "attendee" : "recall";
       return {
@@ -818,6 +863,9 @@ export const layer = Layer.effect(
       const meetingSessionsByBot = yield* loadMeetingSessionsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load meeting sessions.", { cause })),
       );
+      const proactiveByBot = yield* loadProactiveRowsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load proactive settings.", { cause })),
+      );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
       );
@@ -835,6 +883,7 @@ export const layer = Layer.effect(
             skillsByBot.get(row.bot_id) ?? [],
             meetingChannelsByBot.get(row.bot_id),
             meetingSessionsByBot.get(row.bot_id) ?? [],
+            proactiveByBot.get(row.bot_id),
           ),
         { concurrency: 1 },
       );
@@ -879,6 +928,11 @@ export const layer = Layer.effect(
           botError("Could not load meeting sessions.", { botId: id, cause }),
         ),
       );
+      const proactiveByBot = yield* loadProactiveRowsForBots([id]).pipe(
+        Effect.mapError((cause) =>
+          botError("Could not load proactive settings.", { botId: id, cause }),
+        ),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(id) ?? [],
@@ -887,6 +941,7 @@ export const layer = Layer.effect(
         skillsByBot.get(id) ?? [],
         meetingChannelsByBot.get(id),
         meetingSessionsByBot.get(id) ?? [],
+        proactiveByBot.get(id),
       );
     });
 
@@ -917,6 +972,9 @@ export const layer = Layer.effect(
       const meetingSessionsByBot = yield* loadMeetingSessionsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load meeting sessions.", { cause })),
       );
+      const proactiveByBot = yield* loadProactiveRowsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load proactive settings.", { cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(botId) ?? [],
@@ -925,6 +983,7 @@ export const layer = Layer.effect(
         skillsByBot.get(botId) ?? [],
         meetingChannelsByBot.get(botId),
         meetingSessionsByBot.get(botId) ?? [],
+        proactiveByBot.get(botId),
       );
     });
 
@@ -1064,6 +1123,28 @@ export const layer = Layer.effect(
                   `;
                 }
               }
+              if (input.proactive !== undefined) {
+                const quietStart = input.proactive.quietStartHour ?? null;
+                const quietEnd = input.proactive.quietEndHour ?? null;
+                const focusPrompt = input.proactive.focusPrompt?.trim() || null;
+                yield* sql`
+                  INSERT INTO bot_proactive_configs (
+                    bot_id, enabled, interval_minutes, quiet_start_hour, quiet_end_hour,
+                    focus_prompt, last_check_at, updated_at
+                  ) VALUES (
+                    ${id}, ${input.proactive.enabled ? 1 : 0}, ${input.proactive.intervalMinutes},
+                    ${quietStart}, ${quietEnd}, ${focusPrompt},
+                    ${existing?.proactive?.lastCheckAt ?? null}, ${now}
+                  )
+                  ON CONFLICT (bot_id) DO UPDATE SET
+                    enabled = excluded.enabled,
+                    interval_minutes = excluded.interval_minutes,
+                    quiet_start_hour = excluded.quiet_start_hour,
+                    quiet_end_hour = excluded.quiet_end_hour,
+                    focus_prompt = excluded.focus_prompt,
+                    updated_at = excluded.updated_at
+                `;
+              }
             }),
           )
           .pipe(Effect.mapError((cause) => botError("Could not save bot.", { botId: id, cause })));
@@ -1110,6 +1191,7 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_skills WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_meeting_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_meeting_sessions WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_proactive_configs WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
@@ -2269,6 +2351,24 @@ export const layer = Layer.effect(
       );
     });
 
+    const markProactiveChecked: BotService["Service"]["markProactiveChecked"] = Effect.fn(
+      "BotService.markProactiveChecked",
+    )(function* (input) {
+      yield* sql`
+        UPDATE bot_proactive_configs
+        SET last_check_at = ${input.checkedAt}, updated_at = ${input.checkedAt}
+        WHERE bot_id = ${input.botId}
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not update proactive check timestamp.", {
+            botId: input.botId,
+            cause,
+          }),
+        ),
+      );
+      yield* notifyChanged;
+    });
+
     return BotService.of({
       list,
       subscribeList,
@@ -2317,6 +2417,7 @@ export const layer = Layer.effect(
       advanceTelegramUpdateOffset,
       listMcpToolsForThread,
       callMcpToolForThread,
+      markProactiveChecked,
     });
   }),
 );

@@ -24,9 +24,42 @@ const POLL_TIMEOUT_SECONDS = 25;
 const ERROR_BACKOFF = Duration.seconds(5);
 const MEET_DESKTOP_POLL_INTERVAL = Duration.seconds(6);
 const MEET_SESSION_POLL_INTERVAL = Duration.seconds(10);
+const PROACTIVE_POLL_INTERVAL = Duration.seconds(60);
 const MEET_AUTO_JOIN_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 const MAX_SENT_RUN_IDS = 500;
 const TELEGRAM_BUBBLE_DELAY = Duration.millis(320);
+const PROACTIVE_NO_ACTION_SENTINEL = "[[NO_ACTION]]";
+
+function isWithinQuietHours(
+  localHour: number,
+  quietStartHour: number | null | undefined,
+  quietEndHour: number | null | undefined,
+): boolean {
+  if (quietStartHour == null || quietEndHour == null || quietStartHour === quietEndHour) {
+    return false;
+  }
+  return quietStartHour > quietEndHour
+    ? localHour >= quietStartHour || localHour < quietEndHour
+    : localHour >= quietStartHour && localHour < quietEndHour;
+}
+
+function isSilentNoActionReply(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    trimmed === PROACTIVE_NO_ACTION_SENTINEL || trimmed.startsWith(PROACTIVE_NO_ACTION_SENTINEL)
+  );
+}
+
+function buildProactiveCheckInPrompt(focusPrompt: string | null | undefined): string {
+  const focus = focusPrompt?.trim();
+  return [
+    "Proactive background check-in.",
+    "Review your notes, open loops, deadlines, pending commitments, and any connected tools (email, calendar, issues, Slack, GitHub, etc.) to see if anything genuinely needs your owner's attention right now.",
+    ...(focus ? [`Owner focus areas: ${focus}`] : []),
+    "If you discover useful context to remember for later, update your notes with `t3_bot` (`update_notes`).",
+    `ANTI-SPAM RULE: If nothing genuinely needs your owner's attention right now, reply with EXACTLY \`${PROACTIVE_NO_ACTION_SENTINEL}\` and nothing else so this check-in stays completely silent. Only write a normal message when there is something timely, urgent, or actionable.`,
+  ].join("\n");
+}
 
 const HEADING_BLOCK_RE = /^#{1,6}\s/;
 const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
@@ -269,7 +302,7 @@ export const make = Effect.gen(function* () {
               : [],
           )
           .join("\n\n");
-        if (replyText.length === 0) return;
+        if (replyText.length === 0 || isSilentNoActionReply(replyText)) return;
       }
 
       if (shouldSendTelegram && channel && channel.chat_id) {
@@ -533,8 +566,80 @@ export const make = Effect.gen(function* () {
       },
     );
 
+    // Run periodic proactive check-ins for bots with proactive mode enabled.
+    const pollProactiveHeartbeats = Effect.fn("BotTelegramBridge.pollProactiveHeartbeats")(
+      function* () {
+        while (true) {
+          yield* Effect.sleep(PROACTIVE_POLL_INTERVAL);
+          const currentSettings = yield* settings.getSettings.pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (!currentSettings?.botsEnabled) continue;
+          const listed = yield* bots.list().pipe(Effect.orElseSucceed(() => null));
+          if (listed === null) continue;
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          const nowUtc = DateTime.makeUnsafe(nowMs);
+          const nowIso = DateTime.formatIso(nowUtc);
+          const localHour = DateTime.getPart(
+            DateTime.setZone(nowUtc, DateTime.zoneMakeLocal()),
+            "hour",
+          );
+
+          for (const bot of listed.bots) {
+            const proactive = bot.proactive;
+            if (!bot.enabled || !proactive?.enabled) continue;
+            if (isWithinQuietHours(localHour, proactive.quietStartHour, proactive.quietEndHour)) {
+              continue;
+            }
+            const lastRefIso = proactive.lastCheckAt ?? bot.lastWokeAt ?? bot.createdAt;
+            const lastRefMs = Date.parse(lastRefIso);
+            if (
+              Number.isFinite(lastRefMs) &&
+              nowMs - lastRefMs < proactive.intervalMinutes * 60_000
+            ) {
+              continue;
+            }
+            if (bot.threadId !== null) {
+              const threadRecords = yield* projections
+                .getThreadRecords(bot.threadId, ["runs"])
+                .pipe(Effect.orElseSucceed(() => null));
+              if (
+                threadRecords?.runs.some(
+                  (run) => run.status === "starting" || run.status === "running",
+                )
+              ) {
+                continue;
+              }
+            }
+            yield* bots
+              .markProactiveChecked({ botId: bot.id, checkedAt: nowIso })
+              .pipe(Effect.ignore);
+            yield* bots
+              .wakeFor(bot.id, {
+                reason: "proactive check-in",
+                prompt: buildProactiveCheckInPrompt(proactive.focusPrompt),
+                commandId: CommandId.make(`proactive:${bot.id}:${Math.floor(nowMs / 60_000)}`),
+                messageId: MessageId.make(`proactive:${bot.id}:${Math.floor(nowMs / 60_000)}`),
+                createdBy: "agent",
+                creationSource: "server",
+              })
+              .pipe(
+                Effect.catch((cause) =>
+                  Effect.logWarning("proactive check-in wake failed", {
+                    botId: bot.id,
+                    cause,
+                  }),
+                ),
+              );
+          }
+        }
+      },
+    );
+
     yield* forkParked(pollDesktopGoogleMeets());
     yield* forkParked(pollActiveMeetingSessions());
+    yield* forkParked(pollProactiveHeartbeats());
   });
 
   return { start };

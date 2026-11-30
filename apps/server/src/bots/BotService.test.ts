@@ -395,7 +395,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 9 }]);
+    assert.deepEqual(versions, [{ version: 10 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));

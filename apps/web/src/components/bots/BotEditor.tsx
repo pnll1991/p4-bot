@@ -11,6 +11,7 @@ import {
   BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
+  BOT_PROACTIVE_INTERVAL_MINUTES,
   BOT_SKILLS_MAX_COUNT,
   clampManagedRuntimeMode,
   type Bot,
@@ -20,6 +21,7 @@ import {
   type BotMcpServer,
   type BotMcpServerInput,
   type BotMeetingConfig,
+  type BotProactiveIntervalMinutes,
   type BotSkillSummary,
   type EnvironmentId,
   type ModelSelection,
@@ -336,6 +338,8 @@ export function BotEditor({
         ) : null}
       </fieldset>
 
+      <BotProactiveSection environmentId={environmentId} bot={bot} canEdit={canEdit} />
+
       <BotTriggers environmentId={environmentId} bot={bot} canEdit={canEdit} />
 
       <BotSkills environmentId={environmentId} bot={bot} canEdit={canEdit} />
@@ -348,6 +352,198 @@ export function BotEditor({
         canEdit={canEdit}
       />
     </div>
+  );
+}
+
+function BotProactiveSection({
+  environmentId,
+  bot,
+  canEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: Bot;
+  readonly canEdit: boolean;
+}) {
+  const gt = useGT();
+  const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot proactive" });
+  const stored = bot.proactive;
+  const [busy, setBusy] = useState(false);
+  const [intervalMinutes, setIntervalMinutes] = useState<BotProactiveIntervalMinutes>(
+    stored?.intervalMinutes ?? 60,
+  );
+  const [quietEnabled, setQuietEnabled] = useState(
+    stored ? stored.quietStartHour != null && stored.quietEndHour != null : true,
+  );
+  const [quietStart, setQuietStart] = useState(String(stored?.quietStartHour ?? 22));
+  const [quietEnd, setQuietEnd] = useState(String(stored?.quietEndHour ?? 8));
+  const [focusPrompt, setFocusPrompt] = useState(stored?.focusPrompt ?? "");
+
+  const enabled = stored?.enabled === true;
+
+  const parseHour = (raw: string, fallback: number): number => {
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(23, Math.max(0, parsed));
+  };
+
+  const saveProactive = async (nextEnabled: boolean, nextInterval = intervalMinutes) => {
+    if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
+    setBusy(true);
+    const result = await upsertBot({
+      environmentId,
+      input: {
+        id: bot.id,
+        name: bot.name,
+        persona: bot.persona,
+        modelSelection: bot.modelSelection,
+        runtimeMode: bot.runtimeMode,
+        interactionMode: bot.interactionMode,
+        enabled: bot.enabled,
+        proactive: {
+          enabled: nextEnabled,
+          intervalMinutes: nextInterval,
+          quietStartHour: quietEnabled ? parseHour(quietStart, 22) : null,
+          quietEndHour: quietEnabled ? parseHour(quietEnd, 8) : null,
+          focusPrompt: focusPrompt.trim() || null,
+        },
+      },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not save proactive settings"), squashAtomCommandFailure(result));
+    }
+  };
+
+  const dirty =
+    enabled &&
+    (intervalMinutes !== (stored?.intervalMinutes ?? 60) ||
+      quietEnabled !== (stored?.quietStartHour != null && stored?.quietEndHour != null) ||
+      (quietEnabled &&
+        (parseHour(quietStart, 22) !== (stored?.quietStartHour ?? 22) ||
+          parseHour(quietEnd, 8) !== (stored?.quietEndHour ?? 8))) ||
+      focusPrompt.trim() !== (stored?.focusPrompt ?? "").trim());
+
+  const intervalLabel = (minutes: BotProactiveIntervalMinutes) => {
+    if (minutes === 30) return gt("Every 30m");
+    if (minutes === 60) return gt("Every 1h");
+    if (minutes === 240) return gt("Every 4h");
+    return gt("Daily");
+  };
+
+  return (
+    <section className="space-y-3 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-base leading-snug font-semibold tracking-tight text-foreground">
+            <T>Proactive check-ins</T>
+          </h3>
+          <p className="text-xs leading-normal text-pretty text-muted-foreground">
+            <T>
+              Let this bot periodically review open loops and connected tools. Stays completely
+              silent when nothing needs your attention.
+            </T>
+          </p>
+        </div>
+        <Switch
+          checked={enabled}
+          disabled={!canEdit || busy}
+          aria-label={gt("Enable proactive check-ins")}
+          onCheckedChange={(checked) => void saveProactive(checked)}
+        />
+      </div>
+
+      {enabled ? (
+        <div className="space-y-4 rounded-lg border border-border bg-card p-4 shadow-xs/5 dark:bg-card/50">
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-foreground">
+              <T>Check-in cadence</T>
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {BOT_PROACTIVE_INTERVAL_MINUTES.map((minutes) => (
+                <Button
+                  key={minutes}
+                  type="button"
+                  size="xs"
+                  variant={intervalMinutes === minutes ? "secondary" : "outline"}
+                  disabled={!canEdit || busy}
+                  onClick={() => {
+                    setIntervalMinutes(minutes);
+                    void saveProactive(true, minutes);
+                  }}
+                >
+                  {intervalLabel(minutes)}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={quietEnabled}
+                disabled={!canEdit || busy}
+                aria-label={gt("Quiet hours")}
+                onCheckedChange={setQuietEnabled}
+              />
+              <span className="text-xs font-medium text-foreground">
+                <T>Quiet hours</T>
+              </span>
+            </div>
+            {quietEnabled ? (
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  size="sm"
+                  className="w-16"
+                  value={quietStart}
+                  disabled={!canEdit || busy}
+                  aria-label={gt("Quiet hours start")}
+                  onChange={(event) => setQuietStart(event.target.value)}
+                />
+                <span>:00</span>
+                <span>→</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  size="sm"
+                  className="w-16"
+                  value={quietEnd}
+                  disabled={!canEdit || busy}
+                  aria-label={gt("Quiet hours end")}
+                  onChange={(event) => setQuietEnd(event.target.value)}
+                />
+                <span>:00</span>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5 border-t border-border/60 pt-3">
+            <label className="text-xs font-medium text-foreground" htmlFor="bot-proactive-focus">
+              <T>What to watch for (optional)</T>
+            </label>
+            <Input
+              id="bot-proactive-focus"
+              size="sm"
+              value={focusPrompt}
+              disabled={!canEdit || busy}
+              placeholder={gt("Urgent client emails, upcoming meetings, pending replies")}
+              onChange={(event) => setFocusPrompt(event.target.value)}
+            />
+          </div>
+
+          {dirty ? (
+            <div className="flex justify-end">
+              <Button size="xs" disabled={busy} onClick={() => void saveProactive(true)}>
+                <T>Save proactive settings</T>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
