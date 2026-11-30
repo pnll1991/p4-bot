@@ -31,6 +31,22 @@ const bot: Bot = {
       enabled: true,
     },
   ],
+  skills: [
+    {
+      id: "release-checklist",
+      name: "Release Checklist",
+      description: "Verify changelogs before tagging.",
+      enabled: true,
+      contentLength: 32,
+    },
+    {
+      id: "disabled-skill",
+      name: "Disabled",
+      description: "Not active.",
+      enabled: false,
+      contentLength: 10,
+    },
+  ],
   threadId: homeThread,
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
   runtimeMode: "full-access",
@@ -85,6 +101,20 @@ const layerFor = (threadId: ThreadId) =>
             ),
       callMcpToolForThread: ({ server, tool }) =>
         Effect.succeed({ isError: false, text: `ok:${server}:${tool}` }),
+      getSkillForThread: ({ threadId: id, skill }) =>
+        id === homeThread && skill === "release-checklist"
+          ? Effect.succeed({
+              id: "release-checklist",
+              name: "Release Checklist",
+              description: "Verify changelogs before tagging.",
+              content: "1. Run tests\n2. Check changelog",
+              enabled: true,
+            })
+          : Effect.fail(
+              new (class extends Error {
+                override message = "Skill not found.";
+              })() as never,
+            ),
     }),
   );
 
@@ -128,6 +158,30 @@ it.effect("a bot's home thread reads and rewrites its own notes", () =>
     expect(results[3]).toEqual({
       bots: [{ id: bot.id, name: "Ada", enabled: true }],
     });
+
+    const skillResults = yield* callAll(homeThread, [
+      { action: "list_skills" },
+      { action: "get_skill", skill: "release-checklist" },
+      { action: "get_skill" },
+    ]);
+    expect(skillResults[0]).toEqual({
+      skills: [
+        {
+          id: "release-checklist",
+          name: "Release Checklist",
+          description: "Verify changelogs before tagging.",
+        },
+      ],
+    });
+    expect(skillResults[1]).toEqual({
+      skill: {
+        id: "release-checklist",
+        name: "Release Checklist",
+        description: "Verify changelogs before tagging.",
+        content: "1. Run tests\n2. Check changelog",
+      },
+    });
+    expect(skillResults[2]).toMatchObject({ code: "invalid_request" });
   }),
 );
 

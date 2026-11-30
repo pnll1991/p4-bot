@@ -479,17 +479,25 @@ import {
   BotConnectComposioAppResult,
   BotDeleteInput,
   BotDeleteResult,
+  BotDeleteSkillInput,
   BotDisconnectComposioAppInput,
   BotDisconnectComposioAppResult,
   BotError,
+  BotFetchSkillSourceInput,
+  BotFetchSkillSourceResult,
+  BotGetSkillInput,
+  BotGetSkillResult,
   BotListComposioAppsInput,
   BotListComposioAppsResult,
   BotListInput,
+  BotListLocalSkillsInput,
+  BotListLocalSkillsResult,
   BotListResult,
   BotMutationResult,
   BotSetComposioConfigInput,
   BotSetEnabledInput,
   BotSetOutboundWebhookInput,
+  BotSetSkillEnabledInput,
   BotSetTelegramChannelInput,
   BotTestMcpServerInput,
   BotTestMcpServerResult,
@@ -498,6 +506,7 @@ import {
   BotTestTelegramChannelInput,
   BotTestTelegramChannelResult,
   BotUpsertInput,
+  BotUpsertSkillInput,
   BotWakeInput,
   BotWakeResult,
 } from "./bot.ts";
@@ -726,6 +735,12 @@ export const WS_METHODS = {
   botsTestTelegramChannel: "bots.testTelegramChannel",
   botsSetOutboundWebhook: "bots.setOutboundWebhook",
   botsTestOutboundWebhook: "bots.testOutboundWebhook",
+  botsGetSkill: "bots.getSkill",
+  botsUpsertSkill: "bots.upsertSkill",
+  botsSetSkillEnabled: "bots.setSkillEnabled",
+  botsDeleteSkill: "bots.deleteSkill",
+  botsFetchSkillSource: "bots.fetchSkillSource",
+  botsListLocalSkills: "bots.listLocalSkills",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2638,6 +2653,42 @@ const WsBotsTestOutboundWebhookRpc = Rpc.make(WS_METHODS.botsTestOutboundWebhook
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsGetSkillRpc = Rpc.make(WS_METHODS.botsGetSkill, {
+  payload: BotGetSkillInput,
+  success: BotGetSkillResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsUpsertSkillRpc = Rpc.make(WS_METHODS.botsUpsertSkill, {
+  payload: BotUpsertSkillInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsSetSkillEnabledRpc = Rpc.make(WS_METHODS.botsSetSkillEnabled, {
+  payload: BotSetSkillEnabledInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteSkillRpc = Rpc.make(WS_METHODS.botsDeleteSkill, {
+  payload: BotDeleteSkillInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsFetchSkillSourceRpc = Rpc.make(WS_METHODS.botsFetchSkillSource, {
+  payload: BotFetchSkillSourceInput,
+  success: BotFetchSkillSourceResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsListLocalSkillsRpc = Rpc.make(WS_METHODS.botsListLocalSkills, {
+  payload: BotListLocalSkillsInput,
+  success: BotListLocalSkillsResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2843,6 +2894,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsTestTelegramChannelRpc,
   WsBotsSetOutboundWebhookRpc,
   WsBotsTestOutboundWebhookRpc,
+  WsBotsGetSkillRpc,
+  WsBotsUpsertSkillRpc,
+  WsBotsSetSkillEnabledRpc,
+  WsBotsDeleteSkillRpc,
+  WsBotsFetchSkillSourceRpc,
+  WsBotsListLocalSkillsRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

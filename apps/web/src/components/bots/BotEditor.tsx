@@ -11,6 +11,7 @@ import {
   BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
+  BOT_SKILLS_MAX_COUNT,
   clampManagedRuntimeMode,
   type Bot,
   type BotAvatarId,
@@ -18,6 +19,7 @@ import {
   type BotComposioConfig,
   type BotMcpServer,
   type BotMcpServerInput,
+  type BotSkillSummary,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -71,6 +73,7 @@ import {
   BotOutboundWebhookDialog,
   formatOutboundWebhookFormatLabel,
 } from "./BotOutboundWebhookDialog";
+import { BotSkillDialog } from "./BotSkillDialog";
 import { BotTelegramDialog } from "./BotTelegramDialog";
 import { BotTriggerDialog } from "./BotTriggerDialog";
 
@@ -326,6 +329,8 @@ export function BotEditor({
 
       <BotTriggers environmentId={environmentId} bot={bot} canEdit={canEdit} />
 
+      <BotSkills environmentId={environmentId} bot={bot} canEdit={canEdit} />
+
       <BotIntegrations
         environmentId={environmentId}
         bot={bot}
@@ -531,6 +536,168 @@ function BotTriggerRow({
         </Menu>
       </div>
     </li>
+  );
+}
+
+function skillSourceBadge(source: string | undefined, gt: ReturnType<typeof useGT>): string | null {
+  if (!source) return null;
+  if (source.startsWith("local:")) return gt("Local");
+  if (source.startsWith("github:") || source.includes("github.com")) return "GitHub";
+  if (source.startsWith("skills.sh")) return "skills.sh";
+  try {
+    return new URL(source).host;
+  } catch {
+    return null;
+  }
+}
+
+function BotSkills({
+  environmentId,
+  bot,
+  canEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: Bot;
+  readonly canEdit: boolean;
+}) {
+  const gt = useGT();
+  const [editor, setEditor] = useState<{ readonly skill: BotSkillSummary | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setSkillEnabled = useAtomCommand(serverEnvironment.setBotSkillEnabled, {
+    label: "bot skill toggle",
+  });
+  const deleteSkill = useAtomCommand(serverEnvironment.deleteBotSkill, {
+    label: "bot skill delete",
+  });
+  const skills = bot.skills ?? [];
+  const installedIds = new Set(skills.map((skill) => skill.id));
+
+  const handleToggle = async (skill: BotSkillSummary) => {
+    if (busy) return;
+    setBusy(true);
+    const result = await setSkillEnabled({
+      environmentId,
+      input: { botId: bot.id, skillId: skill.id, enabled: !skill.enabled },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not update skill"), squashAtomCommandFailure(result));
+    }
+  };
+
+  const handleDelete = async (skill: BotSkillSummary) => {
+    if (busy) return;
+    const message = `${gt('Remove skill "{name}"?', { name: skill.name })}\n${gt("This bot will no longer have access to these instructions.")}`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    setBusy(true);
+    const result = await deleteSkill({
+      environmentId,
+      input: { botId: bot.id, skillId: skill.id },
+    });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportBotFailure(gt("Could not remove skill"), squashAtomCommandFailure(result));
+    }
+  };
+
+  return (
+    <section className="space-y-3 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-base leading-snug font-semibold tracking-tight text-foreground">
+            <T>Skills</T>
+          </h3>
+          <p className="text-xs leading-normal text-pretty text-muted-foreground">
+            <T>Reusable instructions installed individually on this bot.</T>
+          </p>
+        </div>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={!canEdit || busy || skills.length >= BOT_SKILLS_MAX_COUNT}
+          onClick={() => setEditor({ skill: null })}
+        >
+          <PlusIcon />
+          <T>Add skill</T>
+        </Button>
+      </div>
+
+      {skills.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-input/80 bg-accent/40 px-4 py-4 text-left text-xs leading-relaxed text-pretty text-muted-foreground dark:bg-muted/50">
+          <T>
+            No skills installed yet. Add skills from GitHub, your machine, or write custom
+            instructions.
+          </T>
+        </p>
+      ) : (
+        <ul className="divide-y divide-border/70 rounded-lg border border-border bg-card shadow-xs/5 dark:bg-card/50">
+          {skills.map((skill) => {
+            const origin = skillSourceBadge(skill.source, gt);
+            return (
+              <li key={skill.id} className="flex items-center gap-3 px-4 py-3">
+                <div className={cn("min-w-0 flex-1 space-y-0.5", !skill.enabled && "opacity-60")}>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium">{skill.name}</p>
+                    {origin ? (
+                      <span className="shrink-0 text-2xs text-muted-foreground">{origin}</span>
+                    ) : null}
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {skill.description || gt("Custom instructions")}
+                  </p>
+                </div>
+                <div className="-me-1.5 flex shrink-0 items-center gap-2">
+                  <Switch
+                    checked={skill.enabled}
+                    disabled={!canEdit || busy}
+                    aria-label={gt("Enable {name}", { name: skill.name })}
+                    onCheckedChange={() => void handleToggle(skill)}
+                  />
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          disabled={!canEdit || busy}
+                          aria-label={gt("Actions for {name}", { name: skill.name })}
+                        />
+                      }
+                    >
+                      <MoreHorizontalIcon />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuItem onClick={() => setEditor({ skill })}>
+                        <PencilIcon />
+                        <T>Edit</T>
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem variant="destructive" onClick={() => void handleDelete(skill)}>
+                        <Trash2Icon />
+                        <T context="verb, remove the skill">Remove</T>
+                      </MenuItem>
+                    </MenuPopup>
+                  </Menu>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {editor ? (
+        <BotSkillDialog
+          key={editor.skill?.id ?? "new"}
+          environmentId={environmentId}
+          botId={bot.id}
+          existingSkill={editor.skill}
+          installedSkillIds={installedIds}
+          onClose={() => setEditor(null)}
+        />
+      ) : null}
+    </section>
   );
 }
 

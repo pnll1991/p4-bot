@@ -98,6 +98,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsTestTelegramChannel]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsSetOutboundWebhook]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsTestOutboundWebhook]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsUpsertSkill]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSetSkillEnabled]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDeleteSkill]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsFetchSkillSource]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsListLocalSkills]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,

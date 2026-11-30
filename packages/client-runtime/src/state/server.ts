@@ -2148,6 +2148,36 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bot:test-outbound-webhook",
       tag: WS_METHODS.botsTestOutboundWebhook,
     }),
+    getBotSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:get-skill",
+      tag: WS_METHODS.botsGetSkill,
+    }),
+    upsertBotSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:upsert-skill",
+      tag: WS_METHODS.botsUpsertSkill,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    setBotSkillEnabled: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:set-skill-enabled",
+      tag: WS_METHODS.botsSetSkillEnabled,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    deleteBotSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:delete-skill",
+      tag: WS_METHODS.botsDeleteSkill,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    fetchBotSkillSource: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:fetch-skill-source",
+      tag: WS_METHODS.botsFetchSkillSource,
+    }),
+    listLocalBotSkills: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:list-local-skills",
+      tag: WS_METHODS.botsListLocalSkills,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,

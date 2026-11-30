@@ -393,7 +393,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 7 }]);
+    assert.deepEqual(versions, [{ version: 8 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -560,6 +560,62 @@ it.effect("persists outbound webhooks, masks secret URLs, and cleans up on remov
         notifyOnWakes: true,
       });
       assert.isUndefined(removed.bot.outboundWebhook);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("installs, isolates, toggles, reads, and removes skills per individual bot", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const alpha = (yield* bots.upsert(botInput({ name: "Alpha" }))).bot;
+      const beta = (yield* bots.upsert(botInput({ name: "Beta" }))).bot;
+
+      const added = yield* bots.upsertSkill({
+        botId: alpha.id,
+        name: "Release Checklist",
+        description: "Check changelog and smoke tests.",
+        content: "1. Verify build\n2. Verify changelog",
+        source: "github:acme/skills/release",
+        enabled: true,
+      });
+      assert.deepEqual(added.bot.skills, [
+        {
+          id: "release-checklist",
+          name: "Release Checklist",
+          description: "Check changelog and smoke tests.",
+          source: "github:acme/skills/release",
+          enabled: true,
+          contentLength: 35,
+        },
+      ]);
+
+      // Skills are strictly isolated per bot.
+      const betaRead = yield* bots.find(beta.id);
+      assert.isUndefined(betaRead?.skills);
+
+      const full = yield* bots.getSkill({ botId: alpha.id, skillId: "release-checklist" });
+      assert.equal(full.skill.content, "1. Verify build\n2. Verify changelog");
+
+      const prompt = BotService.renderWakePrompt(added.bot, "owner", "Ship v2");
+      assert.include(prompt, "Release Checklist (release-checklist)");
+      assert.include(prompt, "action `get_skill`");
+
+      const paused = yield* bots.setSkillEnabled({
+        botId: alpha.id,
+        skillId: "release-checklist",
+        enabled: false,
+      });
+      assert.equal(paused.bot.skills?.[0]?.enabled, false);
+      const pausedPrompt = BotService.renderWakePrompt(paused.bot, "owner", "Ship v2");
+      assert.notInclude(pausedPrompt, "Release Checklist");
+
+      const removed = yield* bots.deleteSkill({
+        botId: alpha.id,
+        skillId: "release-checklist",
+      });
+      assert.isUndefined(removed.bot.skills);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

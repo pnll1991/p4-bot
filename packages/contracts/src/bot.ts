@@ -15,6 +15,10 @@ export const BOT_NAME_MAX_LENGTH = 64;
 export const BOT_PERSONA_MAX_LENGTH = 4000;
 export const BOT_NOTES_MAX_LENGTH = 8000;
 export const BOT_MCP_MAX_SERVERS = 12;
+export const BOT_SKILLS_MAX_COUNT = 24;
+export const BOT_SKILL_NAME_MAX_LENGTH = 80;
+export const BOT_SKILL_DESCRIPTION_MAX_LENGTH = 300;
+export const BOT_SKILL_CONTENT_MAX_LENGTH = 32_000;
 const BOT_COMPOSIO_MAX_TOOLKITS = 40;
 
 const BotComposioToolkitSlug = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
@@ -112,6 +116,105 @@ export const BotTestOutboundWebhookResult = Schema.Struct({
   statusCode: Schema.Int,
 });
 export type BotTestOutboundWebhookResult = typeof BotTestOutboundWebhookResult.Type;
+
+const BotSkillId = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
+const BotSkillName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_SKILL_NAME_MAX_LENGTH));
+const BotSkillDescription = Schema.String.check(
+  Schema.isMaxLength(BOT_SKILL_DESCRIPTION_MAX_LENGTH),
+);
+const BotSkillContent = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(BOT_SKILL_CONTENT_MAX_LENGTH),
+);
+const BotSkillSource = TrimmedNonEmptyString.check(Schema.isMaxLength(1024));
+
+/** Lightweight summary broadcast on `Bot` so `bots.subscribe` stays fast without shipping full SKILL.md bodies. */
+export const BotSkillSummary = Schema.Struct({
+  id: BotSkillId,
+  name: BotSkillName,
+  description: BotSkillDescription,
+  source: Schema.optional(BotSkillSource),
+  enabled: Schema.Boolean,
+  contentLength: Schema.Int,
+});
+export type BotSkillSummary = typeof BotSkillSummary.Type;
+
+export const BotSkill = Schema.Struct({
+  id: BotSkillId,
+  name: BotSkillName,
+  description: BotSkillDescription,
+  content: BotSkillContent,
+  source: Schema.optional(BotSkillSource),
+  enabled: Schema.Boolean,
+});
+export type BotSkill = typeof BotSkill.Type;
+
+export const BotGetSkillInput = Schema.Struct({
+  botId: BotId,
+  skillId: BotSkillId,
+});
+export type BotGetSkillInput = typeof BotGetSkillInput.Type;
+
+export const BotGetSkillResult = Schema.Struct({
+  skill: BotSkill,
+});
+export type BotGetSkillResult = typeof BotGetSkillResult.Type;
+
+export const BotUpsertSkillInput = Schema.Struct({
+  botId: BotId,
+  /** Omitted creates a new skill derived from `name`; provided updates that skill. */
+  skillId: Schema.optional(BotSkillId),
+  name: BotSkillName,
+  description: BotSkillDescription,
+  content: BotSkillContent,
+  source: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024)))),
+  enabled: Schema.Boolean,
+});
+export type BotUpsertSkillInput = typeof BotUpsertSkillInput.Type;
+
+export const BotSetSkillEnabledInput = Schema.Struct({
+  botId: BotId,
+  skillId: BotSkillId,
+  enabled: Schema.Boolean,
+});
+export type BotSetSkillEnabledInput = typeof BotSetSkillEnabledInput.Type;
+
+export const BotDeleteSkillInput = Schema.Struct({
+  botId: BotId,
+  skillId: BotSkillId,
+});
+export type BotDeleteSkillInput = typeof BotDeleteSkillInput.Type;
+
+export const BotFetchSkillSourceInput = Schema.Struct({
+  /** GitHub URL, raw SKILL.md URL, skills.sh URL, or `owner/repo[/skill]` shorthand. */
+  source: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+});
+export type BotFetchSkillSourceInput = typeof BotFetchSkillSourceInput.Type;
+
+export const BotFetchSkillSourceResult = Schema.Struct({
+  name: BotSkillName,
+  description: BotSkillDescription,
+  content: BotSkillContent,
+  source: BotSkillSource,
+});
+export type BotFetchSkillSourceResult = typeof BotFetchSkillSourceResult.Type;
+
+export const BotLocalSkill = Schema.Struct({
+  id: BotSkillId,
+  name: BotSkillName,
+  description: BotSkillDescription,
+  content: BotSkillContent,
+  source: BotSkillSource,
+  originLabel: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotLocalSkill = typeof BotLocalSkill.Type;
+
+export const BotListLocalSkillsInput = Schema.Struct({});
+export type BotListLocalSkillsInput = typeof BotListLocalSkillsInput.Type;
+
+export const BotListLocalSkillsResult = Schema.Struct({
+  skills: Schema.Array(BotLocalSkill),
+});
+export type BotListLocalSkillsResult = typeof BotListLocalSkillsResult.Type;
 
 export const BotTelegramChannel = Schema.Struct({
   enabled: Schema.Boolean,
@@ -221,6 +324,8 @@ export const Bot = Schema.Struct({
   telegram: Schema.optional(BotTelegramChannel),
   /** Optional outbound notification webhook (Slack, Discord, or generic JSON). */
   outboundWebhook: Schema.optional(BotOutboundWebhook),
+  /** Reusable skills installed individually on this bot. */
+  skills: Schema.optional(ForwardCompatibleArray(BotSkillSummary)),
   /** The home thread; bound by the first wake and cleared when that thread is deleted. */
   threadId: Schema.NullOr(ThreadId),
   modelSelection: ModelSelection,

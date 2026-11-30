@@ -59,6 +59,7 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.botsListComposioApps)).toBe(
       AuthOrchestrationReadScope,
     );
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsGetSkill)).toBe(AuthOrchestrationReadScope);
     for (const method of [
       WS_METHODS.botsUpsert,
       WS_METHODS.botsSetEnabled,
@@ -72,6 +73,11 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.botsTestTelegramChannel,
       WS_METHODS.botsSetOutboundWebhook,
       WS_METHODS.botsTestOutboundWebhook,
+      WS_METHODS.botsUpsertSkill,
+      WS_METHODS.botsSetSkillEnabled,
+      WS_METHODS.botsDeleteSkill,
+      WS_METHODS.botsFetchSkillSource,
+      WS_METHODS.botsListLocalSkills,
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
