@@ -4,8 +4,10 @@ import {
   BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
   BOT_PERSONA_MAX_LENGTH,
+  isBotAvatarImage,
   type Bot,
   type BotAvatarId,
+  type BotAvatarValue,
   type BotUpsertInput,
   type ModelSelection,
   type ScheduledTask,
@@ -35,9 +37,9 @@ export const BOT_AVATAR_META: Record<
 /* oxlint-enable t3code/no-untranslated-copy */
 
 export function resolveMobileBotAvatar(
-  avatar: BotAvatarId | null | undefined,
+  avatar: BotAvatarValue | null | undefined,
   seed: string,
-): BotAvatarId {
+): BotAvatarValue {
   if (avatar != null) return avatar;
   let hash = 2166136261;
   for (const ch of seed) {
@@ -47,12 +49,25 @@ export function resolveMobileBotAvatar(
   return BOT_AVATAR_IDS[(hash >>> 0) % BOT_AVATAR_IDS.length] ?? "mouse";
 }
 
+export function mobileBotAvatarMeta(
+  avatar: BotAvatarValue,
+  customLabel = "",
+): {
+  readonly emoji: string;
+  readonly label: string;
+} {
+  if (isBotAvatarImage(avatar)) {
+    return { emoji: "🖼️", label: customLabel };
+  }
+  return BOT_AVATAR_META[avatar];
+}
+
 export type BotDraft = {
   readonly bot: Bot | null;
   readonly name: string;
   readonly persona: string;
   readonly notes: string;
-  readonly avatar: BotAvatarId;
+  readonly avatar: BotAvatarValue;
   readonly modelSelection: ModelSelection | null;
   readonly enabled: boolean;
 };

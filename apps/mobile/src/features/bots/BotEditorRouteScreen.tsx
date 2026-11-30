@@ -42,6 +42,7 @@ import { describeScheduledTaskSchedule } from "../settings/SettingsScheduledTask
 import { scheduledTaskDefaultModel } from "../settings/scheduledTaskDraft";
 import {
   BOT_AVATAR_META,
+  mobileBotAvatarMeta,
   botDraftHasChanges,
   botDraftProblem,
   botTriggers,
@@ -349,7 +350,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
             <SettingsSection title={gt("Model")}>
               <SelectRow
                 label={gt("Avatar")}
-                value={`${BOT_AVATAR_META[draft.avatar].emoji} ${BOT_AVATAR_META[draft.avatar].label}`}
+                value={`${mobileBotAvatarMeta(draft.avatar, gt("Custom")).emoji} ${mobileBotAvatarMeta(draft.avatar, gt("Custom")).label}`}
                 actions={BOT_AVATAR_IDS.map((avatarId) => ({
                   id: avatarId,
                   title: `${BOT_AVATAR_META[avatarId].emoji} ${BOT_AVATAR_META[avatarId].label}`,

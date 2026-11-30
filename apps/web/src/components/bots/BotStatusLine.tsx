@@ -1,4 +1,9 @@
-import type { Bot, BotAvatarId, EnvironmentId } from "@t3tools/contracts";
+import {
+  isBotAvatarImage,
+  type Bot,
+  type BotAvatarValue,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useMessages } from "gt-react";
 
@@ -16,7 +21,7 @@ export function BotAvatar({
   className,
 }: {
   readonly name: string;
-  readonly avatar?: BotAvatarId | null | undefined;
+  readonly avatar?: BotAvatarValue | null | undefined;
   readonly seed?: string | undefined;
   readonly paused?: boolean;
   readonly className?: string;
@@ -31,7 +36,11 @@ export function BotAvatar({
       )}
     >
       <span className={cn("inline-flex size-full", paused && "opacity-55 saturate-50")}>
-        <BotAvatarGlyph avatar={resolved} />
+        {isBotAvatarImage(resolved) ? (
+          <img src={resolved} alt="" className="size-full object-cover" />
+        ) : (
+          <BotAvatarGlyph avatar={resolved} />
+        )}
       </span>
     </span>
   );
