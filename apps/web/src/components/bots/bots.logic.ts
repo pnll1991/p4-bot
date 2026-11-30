@@ -103,6 +103,7 @@ export function isDirectOwnerBotWake(wake: ParsedBotWakeMessage): boolean {
 }
 
 const FENCE_RE = /^(`{3,}|~{3,})/;
+const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
 const HEADING_BLOCK_RE = /^#{1,6}\s/;
 const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s|^(?:`{3,}|~{3,})/;
 
@@ -118,7 +119,9 @@ export function splitBotReplyIntoBubbles(text: string): ReadonlyArray<string> {
 
   const flush = () => {
     const joined = current.join("\n").trim();
-    if (joined.length > 0) rawBlocks.push(joined);
+    if (joined.length > 0 && !HORIZONTAL_RULE_RE.test(joined)) {
+      rawBlocks.push(joined);
+    }
     current = [];
   };
 

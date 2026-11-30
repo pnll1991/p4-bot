@@ -375,6 +375,17 @@ const startFailureMessage = (error: Error): string => {
   );
 };
 
+const BOT_CHAT_TURN_REMINDER = [
+  "<bot_chat_rules>",
+  "- Reply style: You are chatting in a clean WhatsApp-like direct message view. Keep replies short, natural, and direct in 1-4 brief standalone paragraphs separated by blank lines (never output horizontal rules like `---`, avoid filler and unnecessary headings).",
+  "- Interactive questions (MANDATORY): Whenever you want to ask your owner what to do next, offer 2+ choices, or ask clarifying questions, DO NOT write numbered or bulleted questions in plain text. Call your structured question tool (`ask_question`, `AskUserQuestion`, or `request_user_input`) with clear selectable options so the owner gets clickable buttons.",
+  "</bot_chat_rules>",
+].join("\n");
+
+const isBotWakeMessageText = (text: string): boolean =>
+  text.startsWith("You are ") &&
+  text.includes(", a bot in T3 Code. Your owner wrote who you are and what you do:\n<persona>");
+
 export interface ProviderTurnStartServiceV2Shape {
   readonly start: (input: {
     readonly threadId: ThreadId;
@@ -2518,7 +2529,14 @@ export const layer: Layer.Layer<
             ),
             ...(sideChatContext === "" || sideChatHandoff === undefined ? [] : [sideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, restartNote]
+          const isBotHomeThread = projection.messages.some((candidate) =>
+            isBotWakeMessageText(candidate.text),
+          );
+          const botChatContext =
+            isBotHomeThread && !compact && !slashCommand && !turnInput.resume
+              ? BOT_CHAT_TURN_REMINDER
+              : "";
+          const context = [delivery.context, sideChatContext, restartNote, botChatContext]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
