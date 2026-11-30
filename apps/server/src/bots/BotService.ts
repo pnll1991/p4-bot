@@ -7,13 +7,17 @@ import {
   type BotComposioConfig,
   type BotConnectComposioAppInput,
   type BotConnectComposioAppResult,
+  type BotDeleteDocInput,
   type BotDeleteInput,
   type BotDeleteResult,
   type BotDeleteSkillInput,
   type BotDisconnectComposioAppInput,
   type BotDisconnectComposioAppResult,
+  type BotDoc,
   type BotFetchSkillSourceInput,
   type BotFetchSkillSourceResult,
+  type BotGetDocInput,
+  type BotGetDocResult,
   type BotGetSkillInput,
   type BotGetSkillResult,
   type BotJoinMeetingInput,
@@ -43,6 +47,7 @@ import {
   type BotTestOutboundWebhookResult,
   type BotTestTelegramChannelInput,
   type BotTestTelegramChannelResult,
+  type BotUpsertDocInput,
   type BotUpsertInput,
   type BotUpsertSkillInput,
   type BotWakeInput,
@@ -51,6 +56,7 @@ import {
   type OrchestrationV2CreationSource,
   type ScheduledTaskId,
   ThreadId,
+  BOT_DOCS_MAX_COUNT,
   BOT_NOTES_MAX_LENGTH,
   BOT_SKILLS_MAX_COUNT,
   managedRuntimeModeDenial,
@@ -239,6 +245,23 @@ export interface BotMeetingSessionRow {
   readonly updated_at: string;
 }
 
+interface BotDocSummaryRow {
+  readonly bot_id: string;
+  readonly doc_id: string;
+  readonly title: string;
+  readonly content_length: number;
+  readonly updated_at: string;
+}
+
+interface BotDocFullRow {
+  readonly bot_id: string;
+  readonly doc_id: string;
+  readonly title: string;
+  readonly content: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
 interface BotProactiveConfigRow {
   readonly bot_id: string;
   readonly enabled: number;
@@ -270,7 +293,14 @@ const fence = (text: string, tag: string) =>
 export function renderWakePrompt(
   bot: Pick<
     Bot,
-    "name" | "persona" | "notes" | "mcpServers" | "composioEnabled" | "composioToolkits" | "skills"
+    | "name"
+    | "persona"
+    | "notes"
+    | "mcpServers"
+    | "composioEnabled"
+    | "composioToolkits"
+    | "skills"
+    | "docs"
   >,
   reason: string,
   prompt: string,
@@ -306,6 +336,14 @@ export function renderWakePrompt(
               : `- ${skill.name} (${skill.id})`,
           ),
         ];
+  const existingDocs = bot.docs ?? [];
+  const docsLines =
+    existingDocs.length === 0
+      ? []
+      : [
+          "Documents in your knowledge base (use t3_bot `read_doc` / `write_doc` / `delete_doc` to manage Markdown docs for long reports, plans, and meeting notes):",
+          ...existingDocs.slice(0, 20).map((doc) => `- ${doc.title} (${doc.id})`),
+        ];
   return [
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
     `<persona>${fence(bot.persona, "persona")}</persona>`,
@@ -314,6 +352,7 @@ export function renderWakePrompt(
     "Questions: Whenever you need to ask your owner what to do next or offer 2+ choices, call your structured question tool (ask_question, AskUserQuestion, or request_user_input) with concise clickable options instead of listing questions in text.",
     ...integrationLine,
     ...skillsLines,
+    ...docsLines,
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
     `<notes>${fence(bot.notes, "notes")}</notes>`,
     `Woken by: ${reason}.`,
@@ -418,6 +457,29 @@ export class BotService extends Context.Service<
       readonly threadId: ThreadId;
       readonly skill: string;
     }) => Effect.Effect<BotSkill, BotError>;
+    /** Reads the full Markdown content of one document owned by a bot. */
+    readonly getDoc: (input: BotGetDocInput) => Effect.Effect<BotGetDocResult, BotError>;
+    /** Creates or updates a Markdown document owned by a bot. */
+    readonly upsertDoc: (input: BotUpsertDocInput) => Effect.Effect<BotMutationResult, BotError>;
+    /** Removes a Markdown document owned by a bot. */
+    readonly deleteDoc: (input: BotDeleteDocInput) => Effect.Effect<BotMutationResult, BotError>;
+    /** Reads one doc for the bot owning `threadId` (matched by id or title). */
+    readonly getDocForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly doc: string;
+    }) => Effect.Effect<BotDoc, BotError>;
+    /** Creates or updates a doc for the bot owning `threadId`. */
+    readonly upsertDocForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly doc?: string;
+      readonly title: string;
+      readonly content: string;
+    }) => Effect.Effect<BotDoc, BotError>;
+    /** Deletes a doc for the bot owning `threadId` (matched by id or title). */
+    readonly deleteDocForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly doc: string;
+    }) => Effect.Effect<void, BotError>;
     /** Configures the shared Recall.ai or Attendee meeting bot provider. */
     readonly setMeetingConfig: (
       input: BotSetMeetingConfigInput,
@@ -529,6 +591,7 @@ const decodeRow = Effect.fnUntraced(
     meetingChannelRow: BotMeetingChannelRow | undefined,
     meetingSessions: ReadonlyArray<BotMeetingSessionRow>,
     proactiveRow: BotProactiveConfigRow | undefined,
+    docRows: ReadonlyArray<BotDocSummaryRow>,
   ) {
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
     const mcpServers = mcpRows.map((mcp) => ({
@@ -611,6 +674,12 @@ const decodeRow = Effect.fnUntraced(
             ...(activeSession === undefined ? {} : { activeSession }),
             ...(mappedSessions.length === 0 ? {} : { recentSessions: mappedSessions }),
           };
+    const docs = docRows.map((doc) => ({
+      id: doc.doc_id,
+      title: doc.title,
+      contentLength: doc.content_length,
+      updatedAt: doc.updated_at,
+    }));
     const proactive =
       proactiveRow === undefined
         ? undefined
@@ -638,6 +707,7 @@ const decodeRow = Effect.fnUntraced(
       ...(telegram === undefined ? {} : { telegram }),
       ...(outboundWebhook === undefined ? {} : { outboundWebhook }),
       ...(skills.length === 0 ? {} : { skills }),
+      ...(docs.length === 0 ? {} : { docs }),
       ...(meeting === undefined ? {} : { meeting }),
       ...(proactive === undefined ? {} : { proactive }),
       threadId: row.thread_id,
@@ -819,6 +889,28 @@ export const layer = Layer.effect(
       return byBot;
     });
 
+    const loadDocSummaryRowsForBots = Effect.fn("BotService.loadDocSummaryRowsForBots")(function* (
+      botIds: ReadonlyArray<string>,
+    ) {
+      const grouped = new Map<string, Array<BotDocSummaryRow>>();
+      if (botIds.length === 0) return grouped;
+      const rows = yield* sql<BotDocSummaryRow>`
+        SELECT bot_id, doc_id, title, LENGTH(content) AS content_length, updated_at
+        FROM bot_docs
+        WHERE bot_id IN ${sql.in(botIds)}
+        ORDER BY updated_at DESC, doc_id ASC
+      `.pipe(NodeSqliteClient.readOnly);
+      for (const row of rows) {
+        const list = grouped.get(row.bot_id);
+        if (list) {
+          list.push(row);
+        } else {
+          grouped.set(row.bot_id, [row]);
+        }
+      }
+      return grouped;
+    });
+
     const toPublicMeetingConfig = (row: BotMeetingConfigRow | null): BotMeetingConfig => {
       const provider: BotMeetingProvider = row?.provider === "attendee" ? "attendee" : "recall";
       return {
@@ -866,6 +958,9 @@ export const layer = Layer.effect(
       const proactiveByBot = yield* loadProactiveRowsForBots(botIds).pipe(
         Effect.mapError((cause) => botError("Could not load proactive settings.", { cause })),
       );
+      const docsByBot = yield* loadDocSummaryRowsForBots(botIds).pipe(
+        Effect.mapError((cause) => botError("Could not load bot docs.", { cause })),
+      );
       const composioRow = yield* loadComposioConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load Composio config.", { cause })),
       );
@@ -884,6 +979,7 @@ export const layer = Layer.effect(
             meetingChannelsByBot.get(row.bot_id),
             meetingSessionsByBot.get(row.bot_id) ?? [],
             proactiveByBot.get(row.bot_id),
+            docsByBot.get(row.bot_id) ?? [],
           ),
         { concurrency: 1 },
       );
@@ -933,6 +1029,9 @@ export const layer = Layer.effect(
           botError("Could not load proactive settings.", { botId: id, cause }),
         ),
       );
+      const docsByBot = yield* loadDocSummaryRowsForBots([id]).pipe(
+        Effect.mapError((cause) => botError("Could not load bot docs.", { botId: id, cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(id) ?? [],
@@ -942,6 +1041,7 @@ export const layer = Layer.effect(
         meetingChannelsByBot.get(id),
         meetingSessionsByBot.get(id) ?? [],
         proactiveByBot.get(id),
+        docsByBot.get(id) ?? [],
       );
     });
 
@@ -975,6 +1075,9 @@ export const layer = Layer.effect(
       const proactiveByBot = yield* loadProactiveRowsForBots([botId]).pipe(
         Effect.mapError((cause) => botError("Could not load proactive settings.", { cause })),
       );
+      const docsByBot = yield* loadDocSummaryRowsForBots([botId]).pipe(
+        Effect.mapError((cause) => botError("Could not load bot docs.", { cause })),
+      );
       return yield* decodeRow(
         rows[0],
         mcpByBot.get(botId) ?? [],
@@ -984,6 +1087,7 @@ export const layer = Layer.effect(
         meetingChannelsByBot.get(botId),
         meetingSessionsByBot.get(botId) ?? [],
         proactiveByBot.get(botId),
+        docsByBot.get(botId) ?? [],
       );
     });
 
@@ -1189,6 +1293,7 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_telegram_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_outbound_webhooks WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_skills WHERE bot_id IN ${sql.in(botIds)}`;
+            yield* sql`DELETE FROM bot_docs WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_meeting_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_meeting_sessions WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_proactive_configs WHERE bot_id IN ${sql.in(botIds)}`;
@@ -1774,6 +1879,182 @@ export const layer = Layer.effect(
         );
       }
       return toBotSkill(matched);
+    });
+
+    const toBotDoc = (row: BotDocFullRow): BotDoc => ({
+      id: row.doc_id,
+      title: row.title,
+      content: row.content,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    });
+
+    const getDoc: BotService["Service"]["getDoc"] = Effect.fn("BotService.getDoc")(
+      function* (input) {
+        const rows = yield* sql<BotDocFullRow>`
+          SELECT * FROM bot_docs WHERE bot_id = ${input.botId} AND doc_id = ${input.docId}
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.mapError((cause) =>
+            botError("Could not load bot document.", { botId: input.botId, cause }),
+          ),
+        );
+        if (rows[0] === undefined) {
+          return yield* botError("Document not found on this bot.", { botId: input.botId });
+        }
+        return { doc: toBotDoc(rows[0]) };
+      },
+    );
+
+    const saveBotDocRow = Effect.fn("BotService.saveBotDocRow")(function* (input: {
+      readonly botId: BotId;
+      readonly docId?: string;
+      readonly title: string;
+      readonly content: string;
+    }) {
+      const existingRows = yield* sql<{ doc_id: string; title: string }>`
+        SELECT doc_id, title FROM bot_docs WHERE bot_id = ${input.botId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not read bot documents.", { botId: input.botId, cause }),
+        ),
+      );
+      const existingIds = new Set(existingRows.map((row) => row.doc_id));
+      const trimmedTitle = input.title.trim();
+      let docId = input.docId?.trim();
+      if (!docId) {
+        const sameTitle = existingRows.find(
+          (row) => row.title.toLowerCase() === trimmedTitle.toLowerCase(),
+        );
+        if (sameTitle) {
+          docId = sameTitle.doc_id;
+        } else {
+          const baseSlug = slugifySkillId(trimmedTitle);
+          docId = baseSlug;
+          let counter = 2;
+          while (existingIds.has(docId)) {
+            docId = `${baseSlug.slice(0, 80)}-${counter}`;
+            counter += 1;
+          }
+        }
+      }
+      const isUpdate = existingIds.has(docId);
+      if (!isUpdate && existingRows.length >= BOT_DOCS_MAX_COUNT) {
+        return yield* botError(`Each bot can store at most ${BOT_DOCS_MAX_COUNT} documents.`, {
+          botId: input.botId,
+        });
+      }
+      const now = iso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO bot_docs (bot_id, doc_id, title, content, created_at, updated_at)
+        VALUES (${input.botId}, ${docId}, ${trimmedTitle}, ${input.content}, ${now}, ${now})
+        ON CONFLICT (bot_id, doc_id) DO UPDATE SET
+          title = excluded.title,
+          content = excluded.content,
+          updated_at = excluded.updated_at
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not save bot document.", { botId: input.botId, cause }),
+        ),
+      );
+      yield* notifyChanged;
+      const saved = yield* getDoc({ botId: input.botId, docId });
+      return saved.doc;
+    });
+
+    const upsertDoc: BotService["Service"]["upsertDoc"] = Effect.fn("BotService.upsertDoc")(
+      function* (input) {
+        yield* load(input.botId);
+        yield* saveBotDocRow({
+          botId: input.botId,
+          ...(input.docId === undefined ? {} : { docId: input.docId }),
+          title: input.title,
+          content: input.content,
+        });
+        return { bot: yield* load(input.botId) };
+      },
+    );
+
+    const deleteDoc: BotService["Service"]["deleteDoc"] = Effect.fn("BotService.deleteDoc")(
+      function* (input) {
+        yield* load(input.botId);
+        yield* sql`
+          DELETE FROM bot_docs WHERE bot_id = ${input.botId} AND doc_id = ${input.docId}
+        `.pipe(
+          Effect.mapError((cause) =>
+            botError("Could not delete bot document.", { botId: input.botId, cause }),
+          ),
+        );
+        yield* notifyChanged;
+        return { bot: yield* load(input.botId) };
+      },
+    );
+
+    const findDocForThread = Effect.fn("BotService.findDocForThread")(function* (
+      threadId: ThreadId,
+      needleRaw: string,
+    ) {
+      const bot = yield* findByThread(threadId);
+      if (bot === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const rows = yield* sql<BotDocFullRow>`
+        SELECT * FROM bot_docs
+        WHERE bot_id = ${bot.id}
+        ORDER BY updated_at DESC, doc_id ASC
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not load bot documents.", { botId: bot.id, cause }),
+        ),
+      );
+      const needle = needleRaw.trim().toLowerCase();
+      const matched = rows.find(
+        (row) => row.doc_id.toLowerCase() === needle || row.title.toLowerCase() === needle,
+      );
+      if (!matched) {
+        return yield* botError(`No document matching "${needleRaw}" exists on this bot.`, {
+          botId: bot.id,
+        });
+      }
+      return { bot, doc: toBotDoc(matched) };
+    });
+
+    const getDocForThread: BotService["Service"]["getDocForThread"] = Effect.fn(
+      "BotService.getDocForThread",
+    )(function* (input) {
+      const { doc } = yield* findDocForThread(input.threadId, input.doc);
+      return doc;
+    });
+
+    const upsertDocForThread: BotService["Service"]["upsertDocForThread"] = Effect.fn(
+      "BotService.upsertDocForThread",
+    )(function* (input) {
+      const bot = yield* findByThread(input.threadId);
+      if (bot === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      return yield* saveBotDocRow({
+        botId: bot.id,
+        ...(input.doc === undefined ? {} : { docId: input.doc }),
+        title: input.title,
+        content: input.content,
+      });
+    });
+
+    const deleteDocForThread: BotService["Service"]["deleteDocForThread"] = Effect.fn(
+      "BotService.deleteDocForThread",
+    )(function* (input) {
+      const { bot, doc } = yield* findDocForThread(input.threadId, input.doc);
+      yield* sql`
+        DELETE FROM bot_docs WHERE bot_id = ${bot.id} AND doc_id = ${doc.id}
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not delete bot document.", { botId: bot.id, cause }),
+        ),
+      );
+      yield* notifyChanged;
     });
 
     const getMeetingConfigSecret: BotService["Service"]["getMeetingConfigSecret"] = Effect.fn(
@@ -2401,6 +2682,12 @@ export const layer = Layer.effect(
       fetchSkillSource,
       listLocalSkills,
       getSkillForThread,
+      getDoc,
+      upsertDoc,
+      deleteDoc,
+      getDocForThread,
+      upsertDocForThread,
+      deleteDocForThread,
       setMeetingConfig,
       testMeetingConfig,
       setMeetingChannel,

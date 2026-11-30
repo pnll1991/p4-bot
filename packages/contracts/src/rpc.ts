@@ -477,6 +477,7 @@ import {
   BotComposioConfig,
   BotConnectComposioAppInput,
   BotConnectComposioAppResult,
+  BotDeleteDocInput,
   BotDeleteInput,
   BotDeleteResult,
   BotDeleteSkillInput,
@@ -485,6 +486,8 @@ import {
   BotError,
   BotFetchSkillSourceInput,
   BotFetchSkillSourceResult,
+  BotGetDocInput,
+  BotGetDocResult,
   BotGetSkillInput,
   BotGetSkillResult,
   BotJoinMeetingInput,
@@ -512,6 +515,7 @@ import {
   BotTestOutboundWebhookResult,
   BotTestTelegramChannelInput,
   BotTestTelegramChannelResult,
+  BotUpsertDocInput,
   BotUpsertInput,
   BotUpsertSkillInput,
   BotWakeInput,
@@ -748,6 +752,9 @@ export const WS_METHODS = {
   botsDeleteSkill: "bots.deleteSkill",
   botsFetchSkillSource: "bots.fetchSkillSource",
   botsListLocalSkills: "bots.listLocalSkills",
+  botsGetDoc: "bots.getDoc",
+  botsUpsertDoc: "bots.upsertDoc",
+  botsDeleteDoc: "bots.deleteDoc",
   botsSetMeetingConfig: "bots.setMeetingConfig",
   botsTestMeetingConfig: "bots.testMeetingConfig",
   botsSetMeetingChannel: "bots.setMeetingChannel",
@@ -2701,6 +2708,24 @@ const WsBotsListLocalSkillsRpc = Rpc.make(WS_METHODS.botsListLocalSkills, {
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsGetDocRpc = Rpc.make(WS_METHODS.botsGetDoc, {
+  payload: BotGetDocInput,
+  success: BotGetDocResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsUpsertDocRpc = Rpc.make(WS_METHODS.botsUpsertDoc, {
+  payload: BotUpsertDocInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteDocRpc = Rpc.make(WS_METHODS.botsDeleteDoc, {
+  payload: BotDeleteDocInput,
+  success: BotMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsBotsSetMeetingConfigRpc = Rpc.make(WS_METHODS.botsSetMeetingConfig, {
   payload: BotSetMeetingConfigInput,
   success: BotMeetingConfig,
@@ -2942,6 +2967,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsDeleteSkillRpc,
   WsBotsFetchSkillSourceRpc,
   WsBotsListLocalSkillsRpc,
+  WsBotsGetDocRpc,
+  WsBotsUpsertDocRpc,
+  WsBotsDeleteDocRpc,
   WsBotsSetMeetingConfigRpc,
   WsBotsTestMeetingConfigRpc,
   WsBotsSetMeetingChannelRpc,

@@ -395,7 +395,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 10 }]);
+    assert.deepEqual(versions, [{ version: 11 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -708,4 +708,36 @@ it.effect(
         assert.equal(renamed.bot.proactive?.lastCheckAt, "2026-11-30T10:00:00.000Z");
       }).pipe(Effect.provide(harness.layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("stores, isolates, reads, updates, and deletes Markdown docs per bot", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const alpha = (yield* bots.upsert(botInput({ name: "Alpha" }))).bot;
+      const beta = (yield* bots.upsert(botInput({ name: "Beta" }))).bot;
+
+      const created = yield* bots.upsertDoc({
+        botId: alpha.id,
+        title: "Plan Farmacia Mayo",
+        content: "# Plan\n\n- Pedir sandbox DDS",
+      });
+      assert.equal(created.bot.docs?.length, 1);
+      const docId = created.bot.docs![0]!.id;
+      assert.equal(created.bot.docs![0]!.title, "Plan Farmacia Mayo");
+
+      const betaRead = yield* bots.find(beta.id);
+      assert.isUndefined(betaRead?.docs);
+
+      const full = yield* bots.getDoc({ botId: alpha.id, docId });
+      assert.equal(full.doc.content, "# Plan\n\n- Pedir sandbox DDS");
+
+      const prompt = BotService.renderWakePrompt(created.bot, "owner", "Check plan");
+      assert.include(prompt, `Plan Farmacia Mayo (${docId})`);
+
+      const removed = yield* bots.deleteDoc({ botId: alpha.id, docId });
+      assert.isUndefined(removed.bot.docs);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

@@ -60,6 +60,7 @@ describe("RPC authorization scopes", () => {
       AuthOrchestrationReadScope,
     );
     expect(requiredScopeForRpcMethod(WS_METHODS.botsGetSkill)).toBe(AuthOrchestrationReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsGetDoc)).toBe(AuthOrchestrationReadScope);
     for (const method of [
       WS_METHODS.botsUpsert,
       WS_METHODS.botsSetEnabled,
@@ -78,6 +79,8 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.botsDeleteSkill,
       WS_METHODS.botsFetchSkillSource,
       WS_METHODS.botsListLocalSkills,
+      WS_METHODS.botsUpsertDoc,
+      WS_METHODS.botsDeleteDoc,
       WS_METHODS.botsSetMeetingConfig,
       WS_METHODS.botsTestMeetingConfig,
       WS_METHODS.botsSetMeetingChannel,

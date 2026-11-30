@@ -65,6 +65,27 @@ const handlers = {
               .map(({ id, name, description }) => ({ id, name, description })),
           };
         }
+        if (input.action === "list_docs") {
+          return {
+            docs: (bot.docs ?? []).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
+          };
+        }
+        if (input.action === "read_doc") {
+          if (!input.doc?.trim()) {
+            return yield* invalid("read_doc needs `doc` (the document id or title).");
+          }
+          const doc = yield* bots
+            .getDocForThread({ threadId: scope.thread.threadId, doc: input.doc })
+            .pipe(Effect.mapError(refused));
+          return {
+            doc: {
+              id: doc.id,
+              title: doc.title,
+              content: doc.content,
+              updatedAt: doc.updatedAt,
+            },
+          };
+        }
         if (input.action === "list_followups") {
           const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
           const { tasks } = yield* scheduledTasks.list().pipe(Effect.mapError(refused));
@@ -88,6 +109,38 @@ const handlers = {
         const bots = yield* BotService.BotService;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         if (scope.thread === undefined) return yield* notABot();
+
+        if (input.action === "write_doc") {
+          const title = input.title?.trim() ?? "";
+          if (!title || input.content === undefined) {
+            return yield* invalid("write_doc needs `title` and `content`.");
+          }
+          const doc = yield* bots
+            .upsertDocForThread({
+              threadId: scope.thread.threadId,
+              ...(input.doc?.trim() ? { doc: input.doc.trim() } : {}),
+              title,
+              content: input.content,
+            })
+            .pipe(Effect.mapError(refused));
+          return {
+            doc: {
+              id: doc.id,
+              title: doc.title,
+              updatedAt: doc.updatedAt,
+            },
+          };
+        }
+
+        if (input.action === "delete_doc") {
+          if (!input.doc?.trim()) {
+            return yield* invalid("delete_doc needs `doc` (the document id or title).");
+          }
+          yield* bots
+            .deleteDocForThread({ threadId: scope.thread.threadId, doc: input.doc })
+            .pipe(Effect.mapError(refused));
+          return { deleted: true };
+        }
 
         if (input.action === "schedule_followup") {
           const bot = yield* bots

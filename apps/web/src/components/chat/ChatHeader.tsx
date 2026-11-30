@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, ListTreeIcon, Settings2Icon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon, ListTreeIcon, Settings2Icon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -47,6 +47,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { BotDocsDialog } from "../bots/BotDocsDialog";
 import { BotAvatar } from "../bots/BotStatusLine";
 import { useBotChatViewStore } from "../bots/botChatViewStore";
 import { useBotForThread } from "../bots/useBotEnvironmentIds";
@@ -97,6 +98,7 @@ export const ChatHeader = memo(function ChatHeader({
     botForThread ? state.showActivityByBotId[botForThread.id] === true : false,
   );
   const toggleShowBotActivity = useBotChatViewStore((state) => state.toggleShowActivity);
+  const [botDocsOpen, setBotDocsOpen] = useState(false);
   const activeProjectName = activeProject?.isScratch ? gt`No project` : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
@@ -454,6 +456,17 @@ export const ChatHeader = memo(function ChatHeader({
         <>
           <Button
             size="xs"
+            variant={botDocsOpen ? "secondary" : "ghost-muted"}
+            onClick={() => setBotDocsOpen(true)}
+          >
+            <FileTextIcon />
+            <T>Docs</T>
+            {(botForThread.docs?.length ?? 0) > 0 ? (
+              <span className="tabular-nums opacity-75">{botForThread.docs!.length}</span>
+            ) : null}
+          </Button>
+          <Button
+            size="xs"
             variant={showBotActivity ? "secondary" : "ghost-muted"}
             aria-pressed={showBotActivity}
             onClick={() => toggleShowBotActivity(botForThread.id)}
@@ -471,6 +484,14 @@ export const ChatHeader = memo(function ChatHeader({
             <Settings2Icon />
             <T>Bot settings</T>
           </Button>
+          {botDocsOpen ? (
+            <BotDocsDialog
+              environmentId={activeThreadEnvironmentId}
+              bot={botForThread}
+              canEdit={canOperateThread}
+              onClose={() => setBotDocsOpen(false)}
+            />
+          ) : null}
         </>
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}

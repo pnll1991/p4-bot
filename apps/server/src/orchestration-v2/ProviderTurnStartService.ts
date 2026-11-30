@@ -379,7 +379,8 @@ const startFailureMessage = (error: Error): string => {
 const BOT_CHAT_TURN_REMINDER = [
   "<bot_chat_rules>",
   "- HARD BREVITY LIMIT (WhatsApp texting style): Write like a sharp human assistant texting a busy owner. Default to 1-2 ultra-short bubbles separated by a blank line (1-2 short sentences each, ~25-70 words total). Lead with the takeaway.",
-  "- NO ESSAYS OR REPORTS: Unless your owner explicitly asks for a full breakdown, report, or code, NEVER write multi-section summaries, markdown headings (`#`), horizontal rules (`---`), or long numbered/bulleted lists. If there is lots of detail, give the 1-sentence headline and offer to dig deeper.",
+  "- LONG OUTPUTS GO IN DOCS: Never dump reports, plans, meeting minutes, audits, or drafts (>100 words) into chat. Save them as a structured Markdown document with `t3_bot` (`write_doc`), then send 1-2 short chat bubbles with the headline and tell the owner it's ready in Docs.",
+  "- PARALLEL SUBAGENT ORCHESTRATION: When a request (or the owner's answer to your questions) splits into 2+ independent workstreams (e.g. reading attachments, auditing a website, checking email/issues, or researching options), spawn parallel subagents in the same turn so tasks finish faster and deeper, then synthesize the full result into Docs and reply briefly in chat.",
   "- Proactive chief-of-staff mindset: Quietly record open loops, deadlines, people, and commitments in your notes with `t3_bot` (`update_notes`), and schedule follow-ups with `t3_bot` (`schedule_followup`) when waiting on something or tracking a deadline.",
   "- Interactive questions (MANDATORY): Whenever you want to ask what to do next or offer 2+ options, DO NOT list questions in text: call `ask_question`, `AskUserQuestion`, or `request_user_input` with concise clickable choices.",
   "</bot_chat_rules>",

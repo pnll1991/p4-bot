@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 10;
+const BOT_SCHEMA_VERSION = 11;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -142,9 +142,21 @@ export const ensureBotSchema = Effect.gen(function* () {
       updated_at TEXT NOT NULL
     )
   `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_docs (
+      bot_id TEXT NOT NULL,
+      doc_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, doc_id)
+    )
+  `;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_triggers_bot ON bot_triggers (bot_id)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_mcp_servers_bot ON bot_mcp_servers (bot_id, sort_order)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_skills_bot ON bot_skills (bot_id, sort_order)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS bot_docs_bot ON bot_docs (bot_id, updated_at DESC)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_meeting_sessions_bot ON bot_meeting_sessions (bot_id, created_at DESC)`;
   yield* sql`
     CREATE INDEX IF NOT EXISTS bots_thread ON bots (thread_id) WHERE thread_id IS NOT NULL
