@@ -171,5 +171,10 @@ describe("home thread", () => {
       { key: "offset:0", text: "Ok." },
       { key: "offset:5", text: "Ok." },
     ]);
+
+    expect(splitBotReplyIntoBubbles("Primer bloque.\n\n---\n\nSegundo bloque.")).toEqual([
+      "Primer bloque.",
+      "Segundo bloque.",
+    ]);
   });
 });

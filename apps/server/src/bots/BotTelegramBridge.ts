@@ -29,6 +29,7 @@ const MAX_SENT_RUN_IDS = 500;
 const TELEGRAM_BUBBLE_DELAY = Duration.millis(320);
 
 const HEADING_BLOCK_RE = /^#{1,6}\s/;
+const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
 const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s/;
 
 function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
@@ -38,7 +39,7 @@ function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
   const rawBlocks = text
     .split(/\r?\n[ \t]*\r?\n+/)
     .map((block) => block.trim())
-    .filter((block) => block.length > 0);
+    .filter((block) => block.length > 0 && !HORIZONTAL_RULE_RE.test(block));
   if (rawBlocks.length < 2) {
     return [text];
   }

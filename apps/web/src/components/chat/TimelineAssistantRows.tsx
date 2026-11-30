@@ -7,7 +7,10 @@ import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
-import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
+import {
+  captureAssistantElementCitation,
+  captureAssistantMessageOpening,
+} from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -72,34 +75,47 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                   return (
                     <div
                       key={bubble.key}
-                      className={cn(
-                        "min-w-0 max-w-full overflow-x-auto rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2.5 text-foreground shadow-2xs dark:bg-muted/45",
-                        !isLast && "rounded-bl-md",
-                      )}
+                      data-bot-bubble-row=""
+                      className="group/bubble flex max-w-full items-center gap-1"
                     >
-                      <ChatMarkdown
-                        text={bubble.text}
-                        renderInsights
-                        previewMarkdownFences
-                        cwd={ctx.markdownCwd}
-                        agentDirectories={() =>
-                          ctx.threadRef && row.projectedItem
-                            ? agentWorkingDirectories(
-                                readThreadTurnItems(ctx.threadRef),
-                                row.projectedItem,
-                              )
-                            : []
-                        }
-                        threadRef={ctx.threadRef ?? undefined}
-                        isStreaming={Boolean(row.message.streaming) && isLast}
-                        streamingId={`${row.message.id}:${bubble.key}`}
-                        lineBreaks={shouldPreserveAssistantLineBreaks(bubble.text)}
-                        skills={ctx.skills}
-                        headingLevelOffset={MESSAGE_HEADING_LEVEL}
-                        onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-                        onRunShellCommand={ctx.onRunShellCommand}
-                        onImageExpand={ctx.onImageExpand}
-                      />
+                      <div
+                        data-bot-bubble-body=""
+                        className={cn(
+                          "min-w-0 max-w-full overflow-x-auto rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2.5 text-foreground shadow-2xs dark:bg-muted/45",
+                          !isLast && "rounded-bl-md",
+                        )}
+                      >
+                        <ChatMarkdown
+                          text={bubble.text}
+                          renderInsights
+                          previewMarkdownFences
+                          cwd={ctx.markdownCwd}
+                          agentDirectories={() =>
+                            ctx.threadRef && row.projectedItem
+                              ? agentWorkingDirectories(
+                                  readThreadTurnItems(ctx.threadRef),
+                                  row.projectedItem,
+                                )
+                              : []
+                          }
+                          threadRef={ctx.threadRef ?? undefined}
+                          isStreaming={Boolean(row.message.streaming) && isLast}
+                          streamingId={`${row.message.id}:${bubble.key}`}
+                          lineBreaks={shouldPreserveAssistantLineBreaks(bubble.text)}
+                          skills={ctx.skills}
+                          headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                          onRunShellCommand={ctx.onRunShellCommand}
+                          onImageExpand={ctx.onImageExpand}
+                        />
+                      </div>
+                      {!row.message.streaming && row.projectedItem ? (
+                        <BotBubbleQuoteButton
+                          messageId={row.message.id}
+                          itemId={row.projectedItem.sourceItemId}
+                          bubbleText={bubble.text}
+                        />
+                      ) : null}
                     </div>
                   );
                 })}
@@ -385,6 +401,61 @@ function AssistantMessageMeta({
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
         </SharedTooltipTrigger>
       )}
+    </div>
+  );
+}
+
+function BotBubbleQuoteButton({
+  messageId,
+  itemId,
+  bubbleText,
+}: {
+  messageId: MessageId;
+  itemId: TurnItemId;
+  bubbleText: string;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const { threadRef, onReplyToResponse } = ctx;
+  if (!threadRef || !onReplyToResponse || !bubbleText.trim()) return null;
+
+  const quote = (button: HTMLButtonElement) => {
+    const source = button.closest<HTMLElement>("[data-assistant-citation-source]");
+    const bubbleBody =
+      button
+        .closest<HTMLElement>("[data-bot-bubble-row]")
+        ?.querySelector<HTMLElement>("[data-bot-bubble-body]") ?? null;
+    const selector = captureAssistantElementCitation(source, bubbleBody, bubbleText);
+    if (!selector) return;
+    onReplyToResponse(
+      responseContextRecord({
+        citation: { version: 1, ...threadRef, messageId, ...selector },
+        itemId,
+        subagents: readResponseSubagents(threadRef, itemId),
+      }),
+    );
+  };
+
+  return (
+    <div className="shrink-0 opacity-0 transition-opacity duration-150 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/bubble:opacity-100">
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            onClick={(event) => quote(event.currentTarget)}
+            aria-label={gt("Quote this message")}
+          />
+        }
+        label={
+          <>
+            <T>Quote this message</T>
+          </>
+        }
+      >
+        <ReplyIcon className="size-3.5" />
+      </SharedTooltipTrigger>
     </div>
   );
 }

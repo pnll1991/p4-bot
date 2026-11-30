@@ -188,6 +188,33 @@ export function captureAssistantMessageOpening(
   return createAssistantTextSelector(text, rawStart, rawEnd);
 }
 
+/** Captures a citation selector for one element (such as a bot chat bubble) inside a response source. */
+export function captureAssistantElementCitation(
+  source: HTMLElement | null,
+  element: HTMLElement | null,
+  fallbackText: string,
+): AssistantTextSelector | null {
+  if (source && element && source.contains(element)) {
+    const range = source.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    const stream = readAssistantText(source);
+    let rawStart: number | null = null;
+    let rawEnd = 0;
+    for (const chunk of stream.chunks) {
+      if (!range.intersectsNode(chunk.node)) continue;
+      rawStart ??= chunk.start;
+      rawEnd = chunk.end;
+    }
+    if (rawStart !== null) {
+      const clampedEnd = Math.min(rawEnd, rawStart + RESPONSE_OPENING_LENGTH);
+      const safeEnd = splitsSurrogatePair(stream.text, clampedEnd) ? clampedEnd - 1 : clampedEnd;
+      const selector = createAssistantTextSelector(stream.text, rawStart, safeEnd);
+      if (selector !== null) return selector;
+    }
+  }
+  return captureAssistantMessageOpening(null, fallbackText);
+}
+
 function rawTextOffset(text: string, normalizedOffset: number): number {
   let offset = 0;
   for (const match of text.matchAll(/\s+|\S+/g)) {
