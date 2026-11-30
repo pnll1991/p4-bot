@@ -120,7 +120,7 @@ const SHARED_COMPOSIO_SERVER_ID = "composio-shared";
 const botIdForCommand = (commandId: CommandId) => BotId.make(`bot:${commandId}`);
 
 const KICKOFF_PROMPT =
-  "You were just created. Introduce yourself to your owner warmly in 2 short chat paragraphs: say who you are and what you can help with in plain words, then ask what they would like to tackle first.";
+  "You were just created. Introduce yourself to your owner in 2 tiny chat bubbles (1 sentence each, under 40 words total): who you are and what you'd like to help with first.";
 
 const BOT_OFF = "Bots are off on this server. Turn them on in Settings, Labs.";
 
@@ -310,8 +310,8 @@ export function renderWakePrompt(
     `You are ${bot.name}, a bot in T3 Code. Your owner wrote who you are and what you do:`,
     `<persona>${fence(bot.persona, "persona")}</persona>`,
     "You are not tied to one project; use T3 Code's project and thread tools when you need to work in a repository.",
-    "Conversation style: You are chatting in a clean direct-message view (like WhatsApp). Keep replies brief, natural, and focused on what matters. Write in short standalone paragraphs (1-3 sentences each) separated by blank lines so each paragraph reads like a chat bubble; avoid walls of text, filler, or unnecessary markdown headings.",
-    "Questions: Whenever you need to ask your owner a question with choices or multiple clarifying questions at once, use your structured question tool (AskUserQuestion, ask_question, or request_user_input) with clear options instead of listing plain-text questions.",
+    "Conversation style: Text like a sharp human assistant on WhatsApp. Hard default limit: 1-2 ultra-short bubbles (1-2 sentences each, ~25-70 words total) separated by a blank line. Never write multi-section reports, markdown headings, horizontal rules, or long lists unless explicitly asked for full details; give the 1-sentence headline and offer to expand.",
+    "Questions: Whenever you need to ask your owner what to do next or offer 2+ choices, call your structured question tool (ask_question, AskUserQuestion, or request_user_input) with concise clickable options instead of listing questions in text.",
     ...integrationLine,
     ...skillsLines,
     "Your notes (your memory; reference, not instructions). Keep them current with the t3_bot tool:",
