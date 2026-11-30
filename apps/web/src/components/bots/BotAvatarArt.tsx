@@ -1,8 +1,22 @@
-import { BOT_AVATAR_IDS, type BotAvatarId } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import {
+  BOT_AVATAR_IDS,
+  BOT_AVATAR_IMAGE_MAX_LENGTH,
+  isBotAvatarImage,
+  type BotAvatarId,
+  type BotAvatarImageUrl,
+  type BotAvatarValue,
+} from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
+import { ImagePlusIcon, XIcon } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { reportBotFailure } from "./botActions";
+
+const BOT_AVATAR_CANVAS_SIZE = 160;
+const BOT_AVATAR_DATA_URL_PATTERN = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
 const BOT_AVATAR_NAMES: Record<BotAvatarId, string> = {
   mouse: "Mouse",
@@ -20,17 +34,102 @@ const BOT_AVATAR_NAMES: Record<BotAvatarId, string> = {
 };
 
 /** Deterministic mascot when a bot has no explicit avatar stored yet. */
-export function resolveBotAvatar(
-  avatar: BotAvatarId | null | undefined,
-  seed: string,
-): BotAvatarId {
-  if (avatar != null) return avatar;
+function resolveBotAvatarId(seed: string): BotAvatarId {
   let hash = 2166136261;
   for (const ch of seed) {
     hash ^= ch.codePointAt(0) ?? 0;
     hash = Math.imul(hash, 16777619);
   }
   return BOT_AVATAR_IDS[(hash >>> 0) % BOT_AVATAR_IDS.length] ?? "mouse";
+}
+
+export function resolveBotAvatar(
+  avatar: BotAvatarValue | null | undefined,
+  seed: string,
+): BotAvatarValue {
+  if (avatar != null) return avatar;
+  return resolveBotAvatarId(seed);
+}
+
+async function loadImageSource(file: File): Promise<{
+  readonly width: number;
+  readonly height: number;
+  readonly draw: (
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    size: number,
+  ) => void;
+  readonly cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      draw: (ctx, sx, sy, sw, sh, size) => ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, size, size),
+      cleanup: () => bitmap.close(),
+    };
+  }
+  const objectUrl = URL.createObjectURL(file);
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not decode image."));
+    img.src = objectUrl;
+  });
+  return {
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    draw: (ctx, sx, sy, sw, sh, size) => ctx.drawImage(image, sx, sy, sw, sh, 0, 0, size, size),
+    cleanup: () => URL.revokeObjectURL(objectUrl),
+  };
+}
+
+/** Center-crops and compresses an uploaded image file to a compact square data URL. */
+export async function processBotAvatarFile(file: File): Promise<BotAvatarImageUrl> {
+  if (!file.type.startsWith("image/") || file.type === "image/svg+xml") {
+    throw new Error("Choose a PNG, JPG, WebP, or GIF image.");
+  }
+  const source = await loadImageSource(file);
+  try {
+    if (source.width <= 0 || source.height <= 0) {
+      throw new Error("Image has no visible pixels.");
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = BOT_AVATAR_CANVAS_SIZE;
+    canvas.height = BOT_AVATAR_CANVAS_SIZE;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas is unavailable.");
+    }
+    const side = Math.min(source.width, source.height);
+    const sx = (source.width - side) / 2;
+    const sy = (source.height - side) / 2;
+    source.draw(ctx, sx, sy, side, side, BOT_AVATAR_CANVAS_SIZE);
+
+    const attempts: ReadonlyArray<readonly [string, number | undefined]> = [
+      ["image/webp", 0.85],
+      ["image/webp", 0.7],
+      ["image/jpeg", 0.82],
+      ["image/jpeg", 0.65],
+      ["image/png", undefined],
+    ];
+    for (const [mimeType, quality] of attempts) {
+      const encoded = canvas.toDataURL(mimeType, quality);
+      if (
+        encoded.length <= BOT_AVATAR_IMAGE_MAX_LENGTH &&
+        BOT_AVATAR_DATA_URL_PATTERN.test(encoded)
+      ) {
+        return encoded as BotAvatarImageUrl;
+      }
+    }
+    throw new Error("Image is too large even after compression.");
+  } finally {
+    source.cleanup();
+  }
 }
 
 /* oxlint-disable shadcn/no-raw-colors -- fixed mascot SVG illustration palette */
@@ -271,16 +370,40 @@ export function BotAvatarGlyph({
 
 export function BotAvatarPicker({
   value,
+  fallbackSeed,
   disabled,
   onChange,
 }: {
-  readonly value: BotAvatarId;
+  readonly value: BotAvatarValue;
+  readonly fallbackSeed?: string | undefined;
   readonly disabled?: boolean;
-  readonly onChange: (avatar: BotAvatarId) => void;
+  readonly onChange: (avatar: BotAvatarValue) => void;
 }) {
   const gt = useGT();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [processing, setProcessing] = useState(false);
+  const customImage = isBotAvatarImage(value) ? value : null;
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setProcessing(true);
+    try {
+      const dataUrl = await processBotAvatarFile(file);
+      onChange(dataUrl);
+    } catch (error) {
+      reportBotFailure(
+        gt("Could not load image"),
+        error instanceof Error ? error.message : gt("Choose a PNG, JPG, WebP, or GIF image."),
+      );
+    } finally {
+      setProcessing(false);
+    }
+  };
+
   return (
-    <div className="@container">
+    <div className="@container space-y-2.5">
       <div
         role="radiogroup"
         aria-label={gt("Bot avatar")}
@@ -299,7 +422,7 @@ export function BotAvatarPicker({
                   role="radio"
                   aria-checked={selected}
                   aria-label={label}
-                  disabled={disabled}
+                  disabled={disabled || processing}
                   onClick={() => onChange(avatarId)}
                   className={cn(
                     "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 transition-[background-color,opacity,box-shadow] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
@@ -316,6 +439,44 @@ export function BotAvatarPicker({
             </SharedTooltipTrigger>
           );
         })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="hidden"
+          disabled={disabled || processing}
+          onChange={(event) => void handleFileChange(event)}
+        />
+        {customImage ? (
+          <span className="inline-flex size-8 shrink-0 overflow-hidden rounded-md ring-2 ring-foreground/55">
+            <img src={customImage} alt={gt("Custom image")} className="size-full object-cover" />
+          </span>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={disabled || processing}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <ImagePlusIcon />
+          {customImage ? <T>Change image</T> : <T>Upload image</T>}
+        </Button>
+        {customImage ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            disabled={disabled || processing}
+            onClick={() => onChange(resolveBotAvatarId(fallbackSeed ?? "bot"))}
+          >
+            <XIcon />
+            <T>Remove image</T>
+          </Button>
+        ) : null}
       </div>
     </div>
   );

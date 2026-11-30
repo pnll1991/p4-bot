@@ -7,6 +7,7 @@ import {
   DEFAULT_RUNTIME_MODE,
   type Bot,
   type BotAvatarId,
+  type BotAvatarValue,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
@@ -67,7 +68,7 @@ export function BotCreateDialog({
   const [templateToolkits, setTemplateToolkits] = useState<ReadonlyArray<string>>([]);
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
-  const [avatar, setAvatar] = useState<BotAvatarId>(
+  const [avatar, setAvatar] = useState<BotAvatarValue>(
     () => BOT_AVATAR_IDS[Math.floor(Math.random() * BOT_AVATAR_IDS.length)] ?? "mouse",
   );
   const [picked, setPicked] = useState<ModelSelection | null>(null);

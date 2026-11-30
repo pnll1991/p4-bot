@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   type Bot,
+  BotAvatarValue,
   type BotUpsertInput,
   CommandId,
   MessageId,
@@ -12,6 +13,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -28,6 +30,7 @@ import { ensureBotSchema } from "./BotSchema.ts";
 import * as BotService from "./BotService.ts";
 
 const scratchProjectId = ProjectId.make("project:scratch");
+const isBotAvatarValue = Schema.is(BotAvatarValue);
 
 const botInput = (overrides: Partial<BotUpsertInput> = {}): BotUpsertInput => ({
   name: "Release watcher",
@@ -738,6 +741,23 @@ it.effect("stores, isolates, reads, updates, and deletes Markdown docs per bot",
 
       const removed = yield* bots.deleteDoc({ botId: alpha.id, docId });
       assert.isUndefined(removed.bot.docs);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("persists custom raster image data URLs as bot avatars and rejects SVG", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    const pngDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    assert.isTrue(isBotAvatarValue(pngDataUrl));
+    assert.isFalse(isBotAvatarValue("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="));
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const created = (yield* bots.upsert(botInput({ name: "Photo Bot", avatar: pngDataUrl }))).bot;
+      assert.equal(created.avatar, pngDataUrl);
+      const reloaded = yield* bots.find(created.id);
+      assert.equal(reloaded?.avatar, pngDataUrl);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

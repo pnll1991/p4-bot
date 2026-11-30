@@ -22,6 +22,7 @@ export const BOT_SKILL_CONTENT_MAX_LENGTH = 32_000;
 export const BOT_DOCS_MAX_COUNT = 100;
 export const BOT_DOC_TITLE_MAX_LENGTH = 140;
 export const BOT_DOC_CONTENT_MAX_LENGTH = 200_000;
+export const BOT_AVATAR_IMAGE_MAX_LENGTH = 65_536;
 const BOT_COMPOSIO_MAX_TOOLKITS = 40;
 
 const BotComposioToolkitSlug = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
@@ -456,6 +457,21 @@ export const BOT_AVATAR_IDS = [
 export const BotAvatarId = Schema.Literals(BOT_AVATAR_IDS);
 export type BotAvatarId = typeof BotAvatarId.Type;
 
+export const BotAvatarImageUrl = Schema.String.check(
+  Schema.isMaxLength(BOT_AVATAR_IMAGE_MAX_LENGTH),
+  Schema.isPattern(/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/),
+);
+export type BotAvatarImageUrl = typeof BotAvatarImageUrl.Type;
+
+export const BotAvatarValue = Schema.Union([BotAvatarId, BotAvatarImageUrl]);
+export type BotAvatarValue = typeof BotAvatarValue.Type;
+
+export function isBotAvatarImage(
+  avatar: BotAvatarValue | null | undefined,
+): avatar is BotAvatarImageUrl {
+  return typeof avatar === "string" && avatar.startsWith("data:image/");
+}
+
 const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH));
 const BotPersona = Schema.String.check(Schema.isMaxLength(BOT_PERSONA_MAX_LENGTH)).annotate({
   description: "Who the bot is and what it does.",
@@ -473,7 +489,7 @@ export const Bot = Schema.Struct({
   name: BotName,
   persona: BotPersona,
   notes: BotNotes,
-  avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
+  avatar: Schema.optional(Schema.NullOr(BotAvatarValue)),
   mcpServers: Schema.optional(ForwardCompatibleArray(BotMcpServer)),
   /** Uses the shared account-level Composio key configured on this server. */
   composioEnabled: Schema.optional(Schema.Boolean),
@@ -526,7 +542,7 @@ export const BotUpsertInput = Schema.Struct({
   /** Omitted keeps the stored notes. */
   notes: Schema.optional(BotNotes),
   /** Omitted keeps the stored avatar. */
-  avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
+  avatar: Schema.optional(Schema.NullOr(BotAvatarValue)),
   /** Omitted keeps the stored MCP servers. */
   mcpServers: Schema.optional(
     Schema.Array(BotMcpServerInput).check(Schema.isMaxLength(BOT_MCP_MAX_SERVERS)),

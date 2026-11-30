@@ -15,7 +15,7 @@ import {
   BOT_SKILLS_MAX_COUNT,
   clampManagedRuntimeMode,
   type Bot,
-  type BotAvatarId,
+  type BotAvatarValue,
   type BotComposioApp,
   type BotComposioConfig,
   type BotMcpServer,
@@ -31,6 +31,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
+  CameraIcon,
   CheckIcon,
   CopyIcon,
   FileTextIcon,
@@ -46,7 +47,7 @@ import {
   VideoIcon,
   WebhookIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -68,7 +69,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { reportBotFailure } from "./botActions";
-import { BotAvatarPicker, resolveBotAvatar } from "./BotAvatarArt";
+import { BotAvatarPicker, processBotAvatarFile, resolveBotAvatar } from "./BotAvatarArt";
 import { BotComposioConfigDialog, formatComposioToolkitLabel } from "./BotComposioConfigDialog";
 import { BotDocsDialog } from "./BotDocsDialog";
 import { botTriggers } from "./bots.logic";
@@ -92,7 +93,7 @@ interface BotDraft {
   readonly name?: string;
   readonly persona?: string;
   readonly notes?: string;
-  readonly avatar?: BotAvatarId;
+  readonly avatar?: BotAvatarValue;
   readonly modelSelection?: ModelSelection;
   readonly runtimeMode?: RuntimeMode;
 }
@@ -120,6 +121,7 @@ export function BotEditor({
   const canEdit = useAtomValue(serverEnvironment.upsertBot.permissionAtom(environmentId));
   const [draft, setDraft] = useState<BotDraft>({});
   const [busy, setBusy] = useState(false);
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const upsertBot = useAtomCommand(serverEnvironment.upsertBot, { label: "bot update" });
   const setEnabled = useAtomCommand(serverEnvironment.setBotEnabled, { label: "bot enabled" });
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot, { label: "bot delete" });
@@ -217,16 +219,52 @@ export function BotEditor({
     if (!isAtomCommandInterrupted(result)) fail(gt("Could not delete bot"), result);
   };
 
+  const handleHeaderAvatarFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const dataUrl = await processBotAvatarFile(file);
+      setDraft((current) => ({ ...current, avatar: dataUrl }));
+    } catch (error) {
+      reportBotFailure(
+        gt("Could not load image"),
+        error instanceof Error ? error.message : gt("Choose a PNG, JPG, WebP, or GIF image."),
+      );
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-7 px-5 pt-6 pb-12 sm:px-6">
       <div className="flex flex-wrap items-center gap-3.5 border-b border-border pb-7">
-        <BotAvatar
-          name={name}
-          avatar={avatar}
-          seed={bot.id}
-          paused={!bot.enabled}
-          className="size-11"
+        <input
+          ref={avatarFileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="hidden"
+          disabled={busy || !canEdit}
+          onChange={(event) => void handleHeaderAvatarFile(event)}
         />
+        <button
+          type="button"
+          disabled={busy || !canEdit}
+          aria-label={gt("Change avatar image")}
+          onClick={() => avatarFileInputRef.current?.click()}
+          className="group relative inline-flex shrink-0 cursor-pointer rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default"
+        >
+          <BotAvatar
+            name={name}
+            avatar={avatar}
+            seed={bot.id}
+            paused={!bot.enabled}
+            className="size-11"
+          />
+          {canEdit ? (
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-background/65 opacity-0 transition-opacity group-hover:opacity-100">
+              <CameraIcon className="size-4 text-foreground" />
+            </span>
+          ) : null}
+        </button>
         <div className="min-w-0 flex-1 space-y-0.5">
           <h2 className="truncate text-xl leading-tight font-semibold tracking-tight">
             {name.trim() || bot.name}
@@ -288,6 +326,7 @@ export function BotEditor({
         <BotField label={gt("Avatar")}>
           <BotAvatarPicker
             value={avatar}
+            fallbackSeed={bot.id}
             disabled={busy || !canEdit}
             onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
           />
