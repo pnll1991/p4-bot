@@ -121,3 +121,17 @@ export function approvalRedirectNotice(
   }
   return null;
 }
+
+/**
+ * Effective follow-up behavior while a turn is running.
+ * Bot home threads always steer; visible pending approvals also steer so sending
+ * redirects the waiting turn instead of queueing behind it.
+ */
+export function resolveComposerFollowUpBehavior(input: {
+  readonly isBotThread: boolean;
+  readonly hasShownPendingApproval: boolean;
+  readonly configuredFollowUpBehavior: "queue" | "steer";
+}): "queue" | "steer" {
+  if (input.isBotThread || input.hasShownPendingApproval) return "steer";
+  return input.configuredFollowUpBehavior;
+}

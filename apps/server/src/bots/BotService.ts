@@ -2133,7 +2133,7 @@ export const layer = Layer.effect(
                   : { scheduledTaskId: request.scheduledTaskId }),
                 text,
                 attachments: [],
-                mode: "queue",
+                mode: "auto",
                 createdBy: request.createdBy,
                 creationSource: request.creationSource,
               })
