@@ -85,6 +85,40 @@ const handlers = {
             },
           };
         }
+        if (input.action === "list_rooms") {
+          const rooms = yield* bots.listRoomsForThread(threadId).pipe(Effect.mapError(refused));
+          return {
+            rooms: rooms.map(({ id, name, topic, memberBotIds, messageCount }) => ({
+              id,
+              name,
+              topic,
+              memberBotIds,
+              messageCount,
+            })),
+          };
+        }
+        if (input.action === "read_room") {
+          if (!input.room?.trim()) {
+            return yield* invalid("read_room needs `room` (the room id or name).");
+          }
+          const { room, messages } = yield* bots
+            .readRoomForThread({ threadId, room: input.room })
+            .pipe(Effect.mapError(refused));
+          return {
+            room: {
+              id: room.id,
+              name: room.name,
+              topic: room.topic,
+              messages: messages.map(({ id, senderKind, senderName, body, createdAt }) => ({
+                id,
+                senderKind,
+                senderName,
+                body,
+                createdAt,
+              })),
+            },
+          };
+        }
         if (input.action === "list_followups") {
           const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
           const { tasks } = yield* scheduledTasks.list().pipe(Effect.mapError(refused));
@@ -108,6 +142,62 @@ const handlers = {
         const bots = yield* BotService.BotService;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         if (scope.thread === undefined) return yield* notABot();
+
+        if (input.action === "update_avatar") {
+          if (input.avatar === undefined && input.imagePath === undefined) {
+            return yield* invalid("update_avatar needs `avatar` or `imagePath`.");
+          }
+          const updated = yield* bots
+            .updateAvatar({
+              threadId: scope.thread.threadId,
+              ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
+              ...(input.imagePath === undefined ? {} : { imagePath: input.imagePath }),
+            })
+            .pipe(Effect.mapError(refused));
+          if (updated === null) return yield* notABot();
+          return {
+            bot: {
+              name: updated.name,
+              persona: updated.persona,
+              notes: updated.notes,
+              avatar: updated.avatar ?? null,
+            },
+          };
+        }
+
+        if (input.action === "message_bot") {
+          if (!input.targetBot?.trim() || !input.message?.trim()) {
+            return yield* invalid("message_bot needs `targetBot` and `message`.");
+          }
+          const result = yield* bots
+            .messageBotForThread({
+              fromThreadId: scope.thread.threadId,
+              targetBot: input.targetBot,
+              message: input.message,
+            })
+            .pipe(Effect.mapError(refused));
+          return { messagedBot: result };
+        }
+
+        if (input.action === "post_room") {
+          if (!input.room?.trim() || !input.content?.trim()) {
+            return yield* invalid("post_room needs `room` and `content`.");
+          }
+          const result = yield* bots
+            .postRoomForThread({
+              threadId: scope.thread.threadId,
+              room: input.room,
+              content: input.content,
+            })
+            .pipe(Effect.mapError(refused));
+          return {
+            postedMessage: {
+              id: result.message.id,
+              roomId: result.message.roomId,
+              wokenBotIds: result.wokenBotIds,
+            },
+          };
+        }
 
         if (input.action === "write_doc") {
           const title = input.title?.trim() ?? "";

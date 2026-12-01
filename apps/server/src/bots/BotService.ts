@@ -1,15 +1,22 @@
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeUtil from "node:util";
 import {
   Bot,
+  BotAvatarValue,
   BotError,
   BotId,
   CommandId,
   MessageId,
+  type BotAvatarImageUrl,
   type BotComposioConfig,
   type BotConnectComposioAppInput,
   type BotConnectComposioAppResult,
   type BotDeleteDocInput,
   type BotDeleteInput,
   type BotDeleteResult,
+  type BotDeleteRoomInput,
+  type BotDeleteRoomResult,
   type BotDeleteSkillInput,
   type BotDisconnectComposioAppInput,
   type BotDisconnectComposioAppResult,
@@ -18,6 +25,8 @@ import {
   type BotFetchSkillSourceResult,
   type BotGetDocInput,
   type BotGetDocResult,
+  type BotGetRoomMessagesInput,
+  type BotGetRoomMessagesResult,
   type BotGetSkillInput,
   type BotGetSkillResult,
   type BotJoinMeetingInput,
@@ -31,6 +40,11 @@ import {
   type BotMeetingSessionStatus,
   type BotMutationResult,
   type BotOutboundWebhookFormat,
+  type BotPostRoomMessageInput,
+  type BotPostRoomMessageResult,
+  type BotRoom,
+  type BotRoomMessage,
+  type BotRoomMutationResult,
   type BotSetComposioConfigInput,
   type BotSetEnabledInput,
   type BotSetMeetingChannelInput,
@@ -49,6 +63,7 @@ import {
   type BotTestTelegramChannelResult,
   type BotUpsertDocInput,
   type BotUpsertInput,
+  type BotUpsertRoomInput,
   type BotUpsertSkillInput,
   type BotWakeInput,
   type BotWakeResult,
@@ -56,8 +71,11 @@ import {
   type OrchestrationV2CreationSource,
   type ScheduledTaskId,
   ThreadId,
+  BOT_AVATAR_IMAGE_MAX_LENGTH,
   BOT_DOCS_MAX_COUNT,
   BOT_NOTES_MAX_LENGTH,
+  BOT_ROOMS_MAX_COUNT,
+  BOT_ROOM_MESSAGE_MAX_LENGTH,
   BOT_SKILLS_MAX_COUNT,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
@@ -390,6 +408,53 @@ export class BotService extends Context.Service<
       readonly threadId: ThreadId;
       readonly notes: string;
     }) => Effect.Effect<Bot | null, BotError>;
+    /** Updates the avatar of the bot whose home thread this is (mascot ID, data URL, null, or local image file). */
+    readonly updateAvatar: (input: {
+      readonly threadId: ThreadId;
+      readonly avatar?: BotAvatarValue | null | undefined;
+      readonly imagePath?: string | undefined;
+    }) => Effect.Effect<Bot | null, BotError>;
+    /** Sends a direct coordination message from the bot in `fromThreadId` to another bot by ID or name. */
+    readonly messageBotForThread: (input: {
+      readonly fromThreadId: ThreadId;
+      readonly targetBot: string;
+      readonly message: string;
+    }) => Effect.Effect<
+      { readonly targetBotId: BotId; readonly targetBotName: string; readonly threadId: ThreadId },
+      BotError
+    >;
+    /** Creates or updates a shared bot room. */
+    readonly upsertRoom: (
+      input: BotUpsertRoomInput,
+    ) => Effect.Effect<BotRoomMutationResult, BotError>;
+    /** Deletes a bot room and its messages. */
+    readonly deleteRoom: (
+      input: BotDeleteRoomInput,
+    ) => Effect.Effect<BotDeleteRoomResult, BotError>;
+    /** Reads recent messages in a bot room. */
+    readonly getRoomMessages: (
+      input: BotGetRoomMessagesInput,
+    ) => Effect.Effect<BotGetRoomMessagesResult, BotError>;
+    /** Posts an owner message into a bot room and wakes mentioned (or all enabled) member bots. */
+    readonly postRoomMessage: (
+      input: BotPostRoomMessageInput,
+    ) => Effect.Effect<BotPostRoomMessageResult, BotError>;
+    /** Lists rooms the bot in `threadId` belongs to. */
+    readonly listRoomsForThread: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<BotRoom>, BotError>;
+    /** Reads a room and its recent messages on behalf of a member bot. */
+    readonly readRoomForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly room: string;
+      readonly limit?: number | undefined;
+    }) => Effect.Effect<BotGetRoomMessagesResult, BotError>;
+    /** Posts a bot's message into a room and wakes any explicitly @mentioned sibling member bots. */
+    readonly postRoomForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly room: string;
+      readonly content: string;
+    }) => Effect.Effect<BotPostRoomMessageResult, BotError>;
     /** The thread is gone: the next wake launches a new home thread. */
     readonly unbindThread: (threadId: ThreadId) => Effect.Effect<void, BotError>;
     /** Fires when bots deleted triggers, so scheduled task lists can refresh. */
@@ -736,6 +801,239 @@ const failureMessage = (error: unknown, fallback: string): string => {
 };
 
 const stringify = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const isBotAvatarValue = Schema.is(BotAvatarValue);
+const decodeRoomMemberIds = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(BotId)));
+const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
+
+const MAX_AVATAR_FILE_BYTES = 20 * 1024 * 1024;
+const BOT_DM_WINDOW_MS = 2 * 60_000;
+const BOT_DM_MAX_PER_PAIR = 6;
+const BOT_ROOM_MAX_CONSECUTIVE_BOT_HOPS = 4;
+
+interface BotRoomRow {
+  readonly room_id: string;
+  readonly name: string;
+  readonly topic: string;
+  readonly member_bot_ids_json: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+interface BotRoomMessageRow {
+  readonly message_id: string;
+  readonly room_id: string;
+  readonly sender_kind: string;
+  readonly sender_bot_id: string | null;
+  readonly sender_name: string;
+  readonly body: string;
+  readonly created_at: string;
+}
+
+function detectRasterImageMime(
+  bytes: Buffer,
+): "image/png" | "image/jpeg" | "image/webp" | "image/gif" | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (
+    bytes.length >= 6 &&
+    (bytes.subarray(0, 6).toString("ascii") === "GIF87a" ||
+      bytes.subarray(0, 6).toString("ascii") === "GIF89a")
+  ) {
+    return "image/gif";
+  }
+  return null;
+}
+
+async function resizeAvatarWithTool(imagePath: string): Promise<BotAvatarImageUrl | null> {
+  const attempts: ReadonlyArray<{
+    readonly cmd: string;
+    readonly args: ReadonlyArray<string>;
+    readonly mime: "image/webp" | "image/jpeg";
+  }> = [
+    {
+      cmd: "magick",
+      args: [
+        imagePath,
+        "-auto-orient",
+        "-thumbnail",
+        "160x160^",
+        "-gravity",
+        "center",
+        "-extent",
+        "160x160",
+        "-quality",
+        "82",
+        "webp:-",
+      ],
+      mime: "image/webp",
+    },
+    {
+      cmd: "magick",
+      args: [
+        imagePath,
+        "-auto-orient",
+        "-thumbnail",
+        "160x160^",
+        "-gravity",
+        "center",
+        "-extent",
+        "160x160",
+        "-quality",
+        "75",
+        "jpeg:-",
+      ],
+      mime: "image/jpeg",
+    },
+    {
+      cmd: "ffmpeg",
+      args: [
+        "-v",
+        "error",
+        "-i",
+        imagePath,
+        "-vf",
+        "scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "libwebp",
+        "-q:v",
+        "82",
+        "-",
+      ],
+      mime: "image/webp",
+    },
+    {
+      cmd: "ffmpeg",
+      args: [
+        "-v",
+        "error",
+        "-i",
+        imagePath,
+        "-vf",
+        "scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-q:v",
+        "5",
+        "-",
+      ],
+      mime: "image/jpeg",
+    },
+  ];
+  for (const attempt of attempts) {
+    try {
+      const result = await execFileAsync(attempt.cmd, [...attempt.args], {
+        encoding: "buffer",
+        maxBuffer: 2 * 1024 * 1024,
+        timeout: 10_000,
+      });
+      const buf = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+      if (buf.length === 0) continue;
+      const dataUrl = `data:${attempt.mime};base64,${buf.toString("base64")}`;
+      if (dataUrl.length <= BOT_AVATAR_IMAGE_MAX_LENGTH && isBotAvatarValue(dataUrl)) {
+        return dataUrl as BotAvatarImageUrl;
+      }
+    } catch {
+      // Try next converter
+    }
+  }
+  return null;
+}
+
+async function loadAvatarImageFromFile(imagePath: string): Promise<BotAvatarImageUrl> {
+  const trimmed = imagePath.trim();
+  if (!trimmed) {
+    throw new Error("imagePath cannot be empty.");
+  }
+  const stat = await NodeFSP.stat(trimmed);
+  if (!stat.isFile()) {
+    throw new Error("imagePath must point to a file.");
+  }
+  if (stat.size > MAX_AVATAR_FILE_BYTES) {
+    throw new Error("Image file is too large (max 20 MB).");
+  }
+  const bytes = await NodeFSP.readFile(trimmed);
+  const mime = detectRasterImageMime(bytes);
+  if (mime === null) {
+    throw new Error("Unsupported image format. Use a PNG, JPG, WebP, or GIF file.");
+  }
+  const direct = `data:${mime};base64,${bytes.toString("base64")}`;
+  if (direct.length <= BOT_AVATAR_IMAGE_MAX_LENGTH && isBotAvatarValue(direct)) {
+    return direct as BotAvatarImageUrl;
+  }
+  const resized = await resizeAvatarWithTool(trimmed);
+  if (resized !== null) {
+    return resized;
+  }
+  throw new Error(
+    "Image exceeds avatar size limit and could not be resized automatically. Resize it to 160x160 PNG/WebP/JPG first.",
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractMentionedBots(body: string, candidates: ReadonlyArray<Bot>): ReadonlyArray<Bot> {
+  if (!body.includes("@")) return [];
+  const sorted = [...candidates].toSorted((left, right) => right.name.length - left.name.length);
+  const matched: Array<Bot> = [];
+  const seen = new Set<string>();
+  for (const bot of sorted) {
+    if (seen.has(bot.id)) continue;
+    const pattern = new RegExp(`@${escapeRegExp(bot.name)}(?=$|[\\s.,!?:;'"\\)\\]])`, "i");
+    if (pattern.test(body)) {
+      seen.add(bot.id);
+      matched.push(bot);
+    }
+  }
+  return matched;
+}
+
+function formatRoomHistoryForPrompt(
+  room: BotRoom,
+  memberNames: ReadonlyArray<string>,
+  messages: ReadonlyArray<BotRoomMessage>,
+): string {
+  const lines = messages.slice(-16).map((msg) => {
+    const label = msg.senderKind === "owner" ? "Owner" : `${msg.senderName} (bot)`;
+    return `[${label}]: ${msg.body}`;
+  });
+  return [
+    `Room: #${room.name} (id: ${room.id})`,
+    ...(room.topic ? [`Topic: ${room.topic}`] : []),
+    `Members: ${memberNames.join(", ")}`,
+    "",
+    "Recent room messages:",
+    ...lines,
+    "",
+    `Reply inside this room by calling t3_bot(action: "post_room", room: "${room.id}", content: "...") with a concise message. Mention another member bot with @BotName only if you specifically need them to respond next. After posting to the room, reply briefly here (or [[NO_ACTION]]).`,
+  ].join("\n");
+}
 
 const iso = (value: DateTime.DateTime) => DateTime.formatIso(DateTime.toUtc(value));
 
@@ -967,6 +1265,9 @@ export const layer = Layer.effect(
       const meetingConfigRow = yield* loadMeetingConfigRow().pipe(
         Effect.mapError((cause) => botError("Could not load meeting config.", { cause })),
       );
+      const rooms = yield* loadAllRooms().pipe(
+        Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+      );
       const bots = yield* Effect.forEach(
         rows,
         (row) =>
@@ -985,6 +1286,7 @@ export const layer = Layer.effect(
       );
       return {
         bots,
+        ...(rooms.length === 0 ? {} : { rooms }),
         composio: toPublicComposioConfig(composioRow),
         meetingConfig: toPublicMeetingConfig(meetingConfigRow),
       };
@@ -1322,6 +1624,102 @@ export const layer = Layer.effect(
       if (unbound.length > 0) yield* notifyChanged;
     });
 
+    const dmTimestampsByPair = new Map<string, Array<number>>();
+
+    const loadAllRooms = Effect.fn("BotService.loadAllRooms")(function* () {
+      const roomRows = yield* sql<BotRoomRow>`
+        SELECT * FROM bot_rooms ORDER BY updated_at DESC, room_id ASC
+      `.pipe(NodeSqliteClient.readOnly);
+      if (roomRows.length === 0) return [] as ReadonlyArray<BotRoom>;
+      const statsRows = yield* sql<{
+        room_id: string;
+        message_count: number;
+        last_message_at: string | null;
+      }>`
+        SELECT room_id, COUNT(*) AS message_count, MAX(created_at) AS last_message_at
+        FROM bot_room_messages
+        GROUP BY room_id
+      `.pipe(NodeSqliteClient.readOnly);
+      const statsByRoom = new Map(statsRows.map((row) => [row.room_id, row]));
+      const latestRows = yield* sql<{
+        room_id: string;
+        sender_name: string;
+        body: string;
+      }>`
+        SELECT m.room_id, m.sender_name, m.body
+        FROM bot_room_messages m
+        INNER JOIN (
+          SELECT room_id, MAX(rowid) AS max_rowid
+          FROM bot_room_messages
+          GROUP BY room_id
+        ) latest ON latest.room_id = m.room_id AND latest.max_rowid = m.rowid
+      `.pipe(NodeSqliteClient.readOnly);
+      const latestByRoom = new Map(latestRows.map((row) => [row.room_id, row]));
+      return roomRows.map((row): BotRoom => {
+        let memberBotIds: ReadonlyArray<BotId> = [];
+        try {
+          memberBotIds = decodeRoomMemberIds(row.member_bot_ids_json);
+        } catch {
+          memberBotIds = [];
+        }
+        const stat = statsByRoom.get(row.room_id);
+        const latest = latestByRoom.get(row.room_id);
+        const preview = latest
+          ? `${latest.sender_name}: ${latest.body.replace(/\s+/g, " ").trim().slice(0, 120)}`
+          : undefined;
+        return {
+          id: row.room_id,
+          name: row.name,
+          topic: row.topic,
+          memberBotIds,
+          messageCount: stat?.message_count ?? 0,
+          lastMessageAt: stat?.last_message_at ?? null,
+          ...(preview ? { lastMessagePreview: preview } : {}),
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        };
+      });
+    });
+
+    const loadRoomById = Effect.fn("BotService.loadRoomById")(function* (roomId: string) {
+      const rooms = yield* loadAllRooms().pipe(
+        Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+      );
+      const room = rooms.find((item) => item.id === roomId);
+      if (room === undefined) {
+        return yield* botError("Room not found.");
+      }
+      return room;
+    });
+
+    const loadRoomMessageRows = Effect.fn("BotService.loadRoomMessageRows")(function* (
+      roomId: string,
+      limit: number,
+    ) {
+      const rows = yield* sql<BotRoomMessageRow>`
+        SELECT message_id, room_id, sender_kind, sender_bot_id, sender_name, body, created_at FROM (
+          SELECT rowid AS seq, message_id, room_id, sender_kind, sender_bot_id, sender_name, body, created_at
+          FROM bot_room_messages
+          WHERE room_id = ${roomId}
+          ORDER BY created_at DESC, rowid DESC
+          LIMIT ${limit}
+        )
+        ORDER BY created_at ASC, seq ASC
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not load room messages.", { cause })),
+      );
+      return rows.map((row): BotRoomMessage => ({
+        id: row.message_id,
+        roomId: row.room_id,
+        senderKind: row.sender_kind === "bot" ? "bot" : "owner",
+        senderBotId: row.sender_bot_id === null ? null : BotId.make(row.sender_bot_id),
+        senderName: row.sender_name,
+        body: row.body,
+        createdAt: row.created_at,
+      }));
+    });
+
     const updateNotes: BotService["Service"]["updateNotes"] = Effect.fn("BotService.updateNotes")(
       function* (input) {
         if (input.notes.length > BOT_NOTES_MAX_LENGTH) {
@@ -1336,6 +1734,310 @@ export const layer = Layer.effect(
         return yield* find(BotId.make(updated[0]!.bot_id));
       },
     );
+
+    const updateAvatar: BotService["Service"]["updateAvatar"] = Effect.fn(
+      "BotService.updateAvatar",
+    )(function* (input) {
+      let nextAvatar: BotAvatarValue | null;
+      if (input.imagePath !== undefined) {
+        nextAvatar = yield* Effect.tryPromise({
+          try: () => loadAvatarImageFromFile(input.imagePath!),
+          catch: (cause) =>
+            botError(cause instanceof Error ? cause.message : "Could not load avatar image.", {
+              cause,
+            }),
+        });
+      } else if (input.avatar === null) {
+        nextAvatar = null;
+      } else if (input.avatar !== undefined) {
+        if (!isBotAvatarValue(input.avatar)) {
+          return yield* botError("Invalid avatar value.");
+        }
+        nextAvatar = input.avatar;
+      } else {
+        return yield* botError("update_avatar needs `avatar` or `imagePath`.");
+      }
+      const updated = yield* sql<{ bot_id: string }>`
+        UPDATE bots SET avatar = ${nextAvatar}, updated_at = ${iso(yield* DateTime.now)}
+        WHERE thread_id = ${input.threadId} RETURNING bot_id
+      `.pipe(Effect.mapError((cause) => botError("Could not update bot avatar.", { cause })));
+      if (updated.length === 0) return null;
+      yield* notifyChanged;
+      return yield* find(BotId.make(updated[0]!.bot_id));
+    });
+
+    const messageBotForThread: BotService["Service"]["messageBotForThread"] = Effect.fn(
+      "BotService.messageBotForThread",
+    )(function* (input) {
+      const sender = yield* findByThread(input.fromThreadId);
+      if (sender === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const query = input.targetBot.trim();
+      const body = input.message.trim();
+      if (!query || !body) {
+        return yield* botError("message_bot needs `targetBot` and `message`.");
+      }
+      const { bots } = yield* list();
+      const target =
+        bots.find((candidate) => candidate.id === query) ??
+        bots.find((candidate) => candidate.name.toLowerCase() === query.toLowerCase());
+      if (target === undefined) {
+        return yield* botError(`Bot "${query}" not found.`);
+      }
+      if (target.id === sender.id) {
+        return yield* botError("A bot cannot message itself.");
+      }
+      if (!target.enabled) {
+        return yield* botError(`Bot "${target.name}" is paused.`);
+      }
+      const nowMs = Date.now();
+      const pairKey = `${sender.id}->${target.id}`;
+      const recent = (dmTimestampsByPair.get(pairKey) ?? []).filter(
+        (ts) => nowMs - ts < BOT_DM_WINDOW_MS,
+      );
+      if (recent.length >= BOT_DM_MAX_PER_PAIR) {
+        return yield* botError(
+          `Rate limit reached between ${sender.name} and ${target.name}. Wait a moment before sending another direct bot message.`,
+        );
+      }
+      recent.push(nowMs);
+      dmTimestampsByPair.set(pairKey, recent);
+      const prompt = [
+        `Direct message from bot "${sender.name}" (${sender.id}):`,
+        "",
+        body,
+        "",
+        `If "${sender.name}" needs a reply back, call t3_bot(action: "message_bot", targetBot: "${sender.name}", message: "...") once with your answer. Avoid back-and-forth chatter when the task is complete.`,
+      ].join("\n");
+      const { threadId } = yield* wakeFor(target.id, {
+        source: "trigger",
+        label: `Message from bot ${sender.name}`,
+        prompt,
+      });
+      return { targetBotId: target.id, targetBotName: target.name, threadId };
+    });
+
+    const upsertRoom: BotService["Service"]["upsertRoom"] = Effect.fn("BotService.upsertRoom")(
+      function* (input) {
+        const name = input.name.trim();
+        const topic = input.topic?.trim() ?? "";
+        const memberIds = Array.from(new Set(input.memberBotIds));
+        if (!name) return yield* botError("Room name is required.");
+        if (memberIds.length === 0) {
+          return yield* botError("Select at least one bot for the room.");
+        }
+        const existingRooms = yield* loadAllRooms().pipe(
+          Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+        );
+        const existing = input.id ? existingRooms.find((room) => room.id === input.id) : undefined;
+        if (existing === undefined && existingRooms.length >= BOT_ROOMS_MAX_COUNT) {
+          return yield* botError(`At most ${BOT_ROOMS_MAX_COUNT} rooms are supported.`);
+        }
+        const roomId =
+          existing?.id ??
+          input.id ??
+          `room:${yield* random
+            .uuidV4()
+            .pipe(Effect.mapError((cause) => botError("Could not generate room id.", { cause })))}`;
+        const now = iso(yield* DateTime.now);
+        yield* sql`
+          INSERT INTO bot_rooms (room_id, name, topic, member_bot_ids_json, created_at, updated_at)
+          VALUES (${roomId}, ${name}, ${topic}, ${stringify(memberIds)}, ${existing?.createdAt ?? now}, ${now})
+          ON CONFLICT (room_id) DO UPDATE SET
+            name = excluded.name,
+            topic = excluded.topic,
+            member_bot_ids_json = excluded.member_bot_ids_json,
+            updated_at = excluded.updated_at
+        `.pipe(Effect.mapError((cause) => botError("Could not save bot room.", { cause })));
+        yield* notifyChanged;
+        return { room: yield* loadRoomById(roomId) };
+      },
+    );
+
+    const deleteRoom: BotService["Service"]["deleteRoom"] = Effect.fn("BotService.deleteRoom")(
+      function* (input) {
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* sql`DELETE FROM bot_room_messages WHERE room_id = ${input.roomId}`;
+              yield* sql`DELETE FROM bot_rooms WHERE room_id = ${input.roomId}`;
+            }),
+          )
+          .pipe(Effect.mapError((cause) => botError("Could not delete bot room.", { cause })));
+        yield* notifyChanged;
+        return { roomId: input.roomId };
+      },
+    );
+
+    const getRoomMessages: BotService["Service"]["getRoomMessages"] = Effect.fn(
+      "BotService.getRoomMessages",
+    )(function* (input) {
+      const room = yield* loadRoomById(input.roomId);
+      const messages = yield* loadRoomMessageRows(room.id, input.limit ?? 100);
+      return { room, messages };
+    });
+
+    const insertRoomMessageAndWake = Effect.fn("BotService.insertRoomMessageAndWake")(
+      function* (input: {
+        readonly room: BotRoom;
+        readonly senderKind: "owner" | "bot";
+        readonly senderBotId: BotId | null;
+        readonly senderName: string;
+        readonly body: string;
+      }) {
+        const trimmed = input.body.trim();
+        if (!trimmed) return yield* botError("Message body cannot be empty.");
+        if (trimmed.length > BOT_ROOM_MESSAGE_MAX_LENGTH) {
+          return yield* botError(
+            `Message is limited to ${BOT_ROOM_MESSAGE_MAX_LENGTH} characters.`,
+          );
+        }
+        const messageId = `rmsg:${yield* random
+          .uuidV4()
+          .pipe(
+            Effect.mapError((cause) => botError("Could not generate message id.", { cause })),
+          )}`;
+        const now = iso(yield* DateTime.now);
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* sql`
+              INSERT INTO bot_room_messages (
+                message_id, room_id, sender_kind, sender_bot_id, sender_name, body, created_at
+              ) VALUES (
+                ${messageId}, ${input.room.id}, ${input.senderKind}, ${input.senderBotId},
+                ${input.senderName}, ${trimmed}, ${now}
+              )
+            `;
+              yield* sql`
+              UPDATE bot_rooms SET updated_at = ${now} WHERE room_id = ${input.room.id}
+            `;
+            }),
+          )
+          .pipe(Effect.mapError((cause) => botError("Could not save room message.", { cause })));
+        yield* notifyChanged;
+
+        const message: BotRoomMessage = {
+          id: messageId,
+          roomId: input.room.id,
+          senderKind: input.senderKind,
+          senderBotId: input.senderBotId,
+          senderName: input.senderName,
+          body: trimmed,
+          createdAt: now,
+        };
+
+        const { bots } = yield* list();
+        const memberSet = new Set<string>(input.room.memberBotIds);
+        const enabledMembers = bots.filter((bot) => memberSet.has(bot.id) && bot.enabled);
+        const memberNames = bots.filter((bot) => memberSet.has(bot.id)).map((bot) => bot.name);
+        const recentMessages = yield* loadRoomMessageRows(input.room.id, 20);
+
+        let targets: ReadonlyArray<Bot> = [];
+        if (input.senderKind === "owner") {
+          const mentioned = extractMentionedBots(trimmed, enabledMembers);
+          targets = mentioned.length > 0 ? mentioned : enabledMembers;
+        } else {
+          // Count consecutive trailing bot messages to prevent infinite bot-to-bot loops.
+          let consecutiveBotCount = 0;
+          for (let i = recentMessages.length - 1; i >= 0; i -= 1) {
+            if (recentMessages[i]!.senderKind === "bot") consecutiveBotCount += 1;
+            else break;
+          }
+          if (consecutiveBotCount <= BOT_ROOM_MAX_CONSECUTIVE_BOT_HOPS) {
+            const siblingMembers = enabledMembers.filter((bot) => bot.id !== input.senderBotId);
+            targets = extractMentionedBots(trimmed, siblingMembers);
+          }
+        }
+
+        const wokenBotIds: Array<BotId> = [];
+        if (targets.length > 0) {
+          const prompt = formatRoomHistoryForPrompt(input.room, memberNames, recentMessages);
+          const label =
+            input.senderKind === "owner"
+              ? `Room #${input.room.name}`
+              : `Room #${input.room.name} (${input.senderName})`;
+          for (const target of targets) {
+            const woken = yield* wakeFor(target.id, {
+              source: "trigger",
+              label,
+              prompt,
+            }).pipe(Effect.option);
+            if (Option.isSome(woken)) {
+              wokenBotIds.push(target.id);
+            }
+          }
+        }
+
+        return { message, wokenBotIds };
+      },
+    );
+
+    const postRoomMessage: BotService["Service"]["postRoomMessage"] = Effect.fn(
+      "BotService.postRoomMessage",
+    )(function* (input) {
+      const room = yield* loadRoomById(input.roomId);
+      return yield* insertRoomMessageAndWake({
+        room,
+        senderKind: "owner",
+        senderBotId: null,
+        senderName: "You",
+        body: input.body,
+      });
+    });
+
+    const listRoomsForThread: BotService["Service"]["listRoomsForThread"] = Effect.fn(
+      "BotService.listRoomsForThread",
+    )(function* (threadId) {
+      const bot = yield* findByThread(threadId);
+      if (bot === null) return yield* botError("This thread is not a bot's home thread.");
+      const rooms = yield* loadAllRooms().pipe(
+        Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+      );
+      return rooms.filter((room) => room.memberBotIds.includes(bot.id));
+    });
+
+    const findRoomForThread = Effect.fn("BotService.findRoomForThread")(function* (
+      threadId: ThreadId,
+      roomQuery: string,
+    ) {
+      const bot = yield* findByThread(threadId);
+      if (bot === null) return yield* botError("This thread is not a bot's home thread.");
+      const rooms = yield* loadAllRooms().pipe(
+        Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+      );
+      const q = roomQuery.trim().replace(/^#/, "");
+      const room =
+        rooms.find((item) => item.id === q) ??
+        rooms.find((item) => item.name.toLowerCase() === q.toLowerCase());
+      if (room === undefined) return yield* botError(`Room "${roomQuery}" not found.`);
+      if (!room.memberBotIds.includes(bot.id)) {
+        return yield* botError(`Bot "${bot.name}" is not a member of room "${room.name}".`);
+      }
+      return { bot, room };
+    });
+
+    const readRoomForThread: BotService["Service"]["readRoomForThread"] = Effect.fn(
+      "BotService.readRoomForThread",
+    )(function* (input) {
+      const { room } = yield* findRoomForThread(input.threadId, input.room);
+      const messages = yield* loadRoomMessageRows(room.id, input.limit ?? 40);
+      return { room, messages };
+    });
+
+    const postRoomForThread: BotService["Service"]["postRoomForThread"] = Effect.fn(
+      "BotService.postRoomForThread",
+    )(function* (input) {
+      const { bot, room } = yield* findRoomForThread(input.threadId, input.room);
+      return yield* insertRoomMessageAndWake({
+        room,
+        senderKind: "bot",
+        senderBotId: bot.id,
+        senderName: bot.name,
+        body: input.content,
+      });
+    });
 
     const scratchProjectId = (botId: BotId) =>
       managedFolders.ensureScratchProject.pipe(
@@ -2661,6 +3363,15 @@ export const layer = Layer.effect(
       wake,
       wakeFor,
       updateNotes,
+      updateAvatar,
+      messageBotForThread,
+      upsertRoom,
+      deleteRoom,
+      getRoomMessages,
+      postRoomMessage,
+      listRoomsForThread,
+      readRoomForThread,
+      postRoomForThread,
       unbindThread,
       subscribeTriggerChanges: PubSub.subscribe(triggerChangesPubSub).pipe(
         Effect.map(Stream.fromSubscription),
