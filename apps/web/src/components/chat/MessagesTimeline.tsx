@@ -38,6 +38,151 @@ const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
 const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
 
+const EMPTY_BOT_COORD_GROUPS: ReadonlyMap<string, BotCoordGroupInfo> = new Map();
+
+function deriveBotCleanTimelineRows(
+  rawRows: Array<TimelineRow>,
+  botCleanChat: boolean,
+  findActive: boolean,
+  expandedBotCoordGroups: ReadonlySet<string>,
+): {
+  readonly visibleRawRows: Array<TimelineRow>;
+  readonly botCoordGroups: ReadonlyMap<string, BotCoordGroupInfo>;
+} {
+  if (!botCleanChat || findActive) {
+    return { visibleRawRows: rawRows, botCoordGroups: EMPTY_BOT_COORD_GROUPS };
+  }
+  const groups = new Map<string, BotCoordGroupInfo>();
+  const silentMessageIds = new Set<string>();
+  const silentInternalWakeIndices = new Set<number>();
+  for (let index = 0; index < rawRows.length; index += 1) {
+    const row = rawRows[index]!;
+    if (
+      row.kind === "message" &&
+      row.message.role === "assistant" &&
+      isBotSilentNoActionMessage(row.message.text)
+    ) {
+      silentMessageIds.add(row.message.id);
+      for (let prev = index - 1; prev >= 0; prev -= 1) {
+        const candidate = rawRows[prev]!;
+        if (candidate.kind === "message" && candidate.message.role === "user") {
+          const wake = candidate.message.text.startsWith("You are ")
+            ? parseBotWakeMessage(candidate.message.text)
+            : null;
+          if (wake !== null && !isDirectOwnerBotWake(wake)) {
+            silentInternalWakeIndices.add(prev);
+          }
+          break;
+        }
+        if (candidate.kind === "message") break;
+      }
+    }
+  }
+  const baseRows = rawRows.filter((row, index) => {
+    if (silentInternalWakeIndices.has(index)) return false;
+    if (
+      (row.kind === "message" || row.kind === "assistant-meta") &&
+      silentMessageIds.has(row.message.id)
+    ) {
+      return false;
+    }
+    if (
+      row.kind === "message" &&
+      row.message.role === "user" &&
+      row.message.text.startsWith("You are ") &&
+      parseBotWakeMessage(row.message.text)?.isKickoff === true
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  // Collapse consecutive completed internal bot-coordination turns (bot DMs / room pings) into
+  // a single expandable summary bar so sibling chatter doesn't flood the owner's chat.
+  const collapsedRows: Array<TimelineRow> = [];
+  let cursor = 0;
+  while (cursor < baseRows.length) {
+    const row = baseRows[cursor]!;
+    const wake =
+      row.kind === "message" &&
+      row.message.role === "user" &&
+      row.message.text.startsWith("You are ")
+        ? parseBotWakeMessage(row.message.text)
+        : null;
+    if (wake === null || !isInternalBotCoordinationWake(wake)) {
+      collapsedRows.push(row);
+      cursor += 1;
+      continue;
+    }
+
+    const start = cursor;
+    let end = cursor;
+    let count = 0;
+    const peers: Array<string> = [];
+    const seenPeers = new Set<string>();
+    let latestPreview: string | null = null;
+    let hasStreamingReply = false;
+
+    while (end < baseRows.length) {
+      const current = baseRows[end]!;
+      if (current.kind === "message" && current.message.role === "user") {
+        const currentWake = current.message.text.startsWith("You are ")
+          ? parseBotWakeMessage(current.message.text)
+          : null;
+        if (currentWake === null || !isInternalBotCoordinationWake(currentWake)) {
+          break;
+        }
+        count += 1;
+        const peer = extractBotCoordinationPeer(currentWake);
+        if (!seenPeers.has(peer)) {
+          seenPeers.add(peer);
+          peers.push(peer);
+        }
+        end += 1;
+        continue;
+      }
+      if (current.kind === "message" && current.message.role === "assistant") {
+        if (current.message.streaming) {
+          hasStreamingReply = true;
+        }
+        const singleLine = current.message.text.replace(/\s+/g, " ").trim();
+        if (singleLine.length > 0) {
+          latestPreview = singleLine.length > 100 ? `${singleLine.slice(0, 99)}…` : singleLine;
+        }
+        end += 1;
+        continue;
+      }
+      if (current.kind === "assistant-meta" || current.kind === "working") {
+        end += 1;
+        continue;
+      }
+      break;
+    }
+
+    const firstWakeRow = baseRows[start]!;
+    const groupId = firstWakeRow.kind === "message" ? firstWakeRow.message.id : firstWakeRow.id;
+    const expanded = hasStreamingReply || expandedBotCoordGroups.has(groupId);
+    groups.set(groupId, {
+      groupId,
+      count,
+      peers,
+      latestPreview,
+      expanded,
+    });
+
+    if (expanded) {
+      for (let i = start; i < end; i += 1) {
+        collapsedRows.push(baseRows[i]!);
+      }
+    } else {
+      collapsedRows.push(firstWakeRow);
+    }
+    cursor = end;
+  }
+
+  return { visibleRawRows: collapsedRows, botCoordGroups: groups };
+}
+
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
@@ -49,6 +194,7 @@ import {
   useLayoutEffect,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -759,140 +905,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   };
 
-  const { visibleRawRows, botCoordGroups } = (() => {
-    const groups = new Map<string, BotCoordGroupInfo>();
-    if (!botCleanChat || findActive) {
-      return { visibleRawRows: rawRows, botCoordGroups: groups };
-    }
-    const silentMessageIds = new Set<string>();
-    const silentInternalWakeIndices = new Set<number>();
-    for (let index = 0; index < rawRows.length; index += 1) {
-      const row = rawRows[index]!;
-      if (
-        row.kind === "message" &&
-        row.message.role === "assistant" &&
-        isBotSilentNoActionMessage(row.message.text)
-      ) {
-        silentMessageIds.add(row.message.id);
-        for (let prev = index - 1; prev >= 0; prev -= 1) {
-          const candidate = rawRows[prev]!;
-          if (candidate.kind === "message" && candidate.message.role === "user") {
-            const wake = candidate.message.text.startsWith("You are ")
-              ? parseBotWakeMessage(candidate.message.text)
-              : null;
-            if (wake !== null && !isDirectOwnerBotWake(wake)) {
-              silentInternalWakeIndices.add(prev);
-            }
-            break;
-          }
-          if (candidate.kind === "message") break;
-        }
-      }
-    }
-    const baseRows = rawRows.filter((row, index) => {
-      if (silentInternalWakeIndices.has(index)) return false;
-      if (
-        (row.kind === "message" || row.kind === "assistant-meta") &&
-        silentMessageIds.has(row.message.id)
-      ) {
-        return false;
-      }
-      if (
-        row.kind === "message" &&
-        row.message.role === "user" &&
-        row.message.text.startsWith("You are ") &&
-        parseBotWakeMessage(row.message.text)?.isKickoff === true
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    // Collapse consecutive completed internal bot-coordination turns (bot DMs / room pings) into
-    // a single expandable summary bar so sibling chatter doesn't flood the owner's chat.
-    const collapsedRows: Array<TimelineRow> = [];
-    let cursor = 0;
-    while (cursor < baseRows.length) {
-      const row = baseRows[cursor]!;
-      const wake =
-        row.kind === "message" &&
-        row.message.role === "user" &&
-        row.message.text.startsWith("You are ")
-          ? parseBotWakeMessage(row.message.text)
-          : null;
-      if (wake === null || !isInternalBotCoordinationWake(wake)) {
-        collapsedRows.push(row);
-        cursor += 1;
-        continue;
-      }
-
-      const start = cursor;
-      let end = cursor;
-      let count = 0;
-      const peers: Array<string> = [];
-      const seenPeers = new Set<string>();
-      let latestPreview: string | null = null;
-      let hasStreamingReply = false;
-
-      while (end < baseRows.length) {
-        const current = baseRows[end]!;
-        if (current.kind === "message" && current.message.role === "user") {
-          const currentWake = current.message.text.startsWith("You are ")
-            ? parseBotWakeMessage(current.message.text)
-            : null;
-          if (currentWake === null || !isInternalBotCoordinationWake(currentWake)) {
-            break;
-          }
-          count += 1;
-          const peer = extractBotCoordinationPeer(currentWake);
-          if (!seenPeers.has(peer)) {
-            seenPeers.add(peer);
-            peers.push(peer);
-          }
-          end += 1;
-          continue;
-        }
-        if (current.kind === "message" && current.message.role === "assistant") {
-          if (current.message.streaming) {
-            hasStreamingReply = true;
-          }
-          const singleLine = current.message.text.replace(/\s+/g, " ").trim();
-          if (singleLine.length > 0) {
-            latestPreview = singleLine.length > 100 ? `${singleLine.slice(0, 99)}…` : singleLine;
-          }
-          end += 1;
-          continue;
-        }
-        if (current.kind === "assistant-meta" || current.kind === "working") {
-          end += 1;
-          continue;
-        }
-        break;
-      }
-
-      const firstWakeRow = baseRows[start]!;
-      const groupId = firstWakeRow.kind === "message" ? firstWakeRow.message.id : firstWakeRow.id;
-      const expanded = hasStreamingReply || expandedBotCoordGroups.has(groupId);
-      groups.set(groupId, {
-        groupId,
-        count,
-        peers,
-        latestPreview,
-        expanded,
-      });
-
-      if (expanded) {
-        for (let i = start; i < end; i += 1) {
-          collapsedRows.push(baseRows[i]!);
-        }
-      } else {
-        collapsedRows.push(firstWakeRow);
-      }
-      cursor = end;
-    }
-
-    return { visibleRawRows: collapsedRows, botCoordGroups: groups };
-  })();
+  // oxlint-disable-next-line t3code/no-manual-memo -- useStableRows compares rows by reference and calls setState during render; React Compiler does not memoize plain custom-hook arguments here
+  const { visibleRawRows, botCoordGroups } = useMemo(
+    () => deriveBotCleanTimelineRows(rawRows, botCleanChat, findActive, expandedBotCoordGroups),
+    [rawRows, botCleanChat, findActive, expandedBotCoordGroups],
+  );
   const rows = useStableRows(visibleRawRows, listIdentityKey);
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
