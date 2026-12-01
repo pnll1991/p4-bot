@@ -16,9 +16,29 @@ Choose **+** in the **Bots** section of the sidebar, or open **Bots** from the s
 
 On the bot's page, **New trigger** adds a schedule (at a time, once, or every interval) with a message telling the bot what to do. The run lands in the bot's chat. Triggers use the bot's model and permissions, and they are managed on the bot's page rather than under Scheduled tasks.
 
-## Notes
+## Notes and Docs
 
-Notes are the bot's memory. The bot keeps them current itself with T3 Code's tools, and every wake includes them. You can read and edit them on the bot's page; your edits only replace the notes when you change that field.
+**Notes** are the bot's short memory. The bot keeps them current itself with `t3_bot`, and every wake includes them. You can read and edit them on the bot's page; your edits only replace the notes when you change that field.
+
+**Docs** hold longer Markdown outputs (reports, plans, audits, meeting summaries, drafts) so chat stays concise. Open **Docs** from the bot's chat header or editor to view, edit, copy, or delete documents.
+
+## Custom avatars
+
+Each bot has 12 built-in mascots plus custom image upload (`PNG`, `JPG`, `WebP`, or `GIF`), available when creating or editing a bot (or by clicking the bot's avatar in the editor header). You can also ask a bot directly in chat to change its own avatar.
+
+## Bot-to-bot messaging and Rooms
+
+- **Direct messages:** Bots can message sibling bots by name or ID to delegate work or share status. Internal bot-to-bot updates collapse into a compact expandable row in chat so your conversation stays uncluttered.
+- **Rooms:** Open **Bots → New room** to create a shared channel with multiple bots. Mention `@BotName` to wake specific bots, or post without mentions to wake every enabled bot in the room. Bots can reply in the room and hand off to each other with `@BotName`.
+
+## Creating bots from chat and Chief Orchestrator
+
+- **Bot creation handoff:** Tell any bot to create a new specialized bot; it creates the bot, optionally adds it to a room, and immediately hands off its first task.
+- **Chief Orchestrator:** Mark one bot as the **Chief Orchestrator** on its editor page. When **Auto-approve subordinate bots** is enabled, subordinate bots inherit approval automatically without pausing for individual confirmations; when off, approval requests escalate to the Chief Orchestrator.
+
+## Proactive check-ins and integrations
+
+On the bot's page you can enable **Proactive check-ins** (periodic heartbeats with quiet hours that stay completely silent when nothing needs your attention), install per-bot **Skills**, and connect **Composio / HTTP MCP servers**, **Telegram**, **Outbound webhooks**, and **Google Meet**.
 
 ## Pause and delete
 

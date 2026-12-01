@@ -47,6 +47,14 @@ export interface TurnItemSource {
   }) => Atom.Atom<AsyncResult.AsyncResult<CommandOutputView, unknown>>;
 }
 
+export interface BotCoordGroupInfo {
+  readonly groupId: string;
+  readonly count: number;
+  readonly peers: ReadonlyArray<string>;
+  readonly latestPreview: string | null;
+  readonly expanded: boolean;
+}
+
 export interface TimelineRowSharedState {
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
@@ -109,6 +117,8 @@ export interface TimelineRowSharedState {
   workGroupViewState: WorkGroupViewState;
   bot?: Bot | null | undefined;
   botCleanChat?: boolean | undefined;
+  botCoordGroups?: ReadonlyMap<string, BotCoordGroupInfo> | undefined;
+  onToggleBotCoordGroup?: ((groupId: string) => void) | undefined;
 }
 
 export interface TimelineRowActivityState {

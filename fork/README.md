@@ -1,8 +1,34 @@
 # This fork
 
-T3 Code plus **Bots** (named assistants with their own chat, notes and schedule triggers; see
+T3 Code plus **Bots** — long-lived, autonomous assistants with their own chat, memory, Markdown docs,
+custom avatars, shared rooms, and multi-bot orchestration (see
 [docs/user/bots.md](../docs/user/bots.md)). Upstream is `upstream` = pingdotgg/t3code; this folder
 only exists here, so upstream never conflicts with it.
+
+## What this fork adds
+
+- **Clean bot chat:** Multi-bubble conversational UI with per-bubble quote/reply, mandatory clickable
+  question selectors, parallel subagent orchestration, and collapsible bot-to-bot coordination rows
+  so sibling chatter never floods your chat.
+- **Custom avatars & self-updates:** Upload any PNG/JPG/WebP/GIF image (auto center-cropped and
+  compressed) per bot from the UI, or tell a bot to update its own avatar via
+  `t3_bot(action: "update_avatar")`.
+- **Per-bot Markdown Docs:** Named reports, plans, audits, and drafts stored per bot (`Docs` button
+  in the chat header and bot editor; `list_docs`, `read_doc`, `write_doc`, `delete_doc` in
+  `t3_bot`) so long outputs stay organized outside chat.
+- **Bot Rooms & bot-to-bot messaging:** Create shared **Rooms** (`#channel`) with multiple bots,
+  mention `@BotName` (or message everyone in the room), and let bots coordinate directly via
+  `message_bot`, `list_rooms`, `read_room`, and `post_room` with built-in anti-loop safeguards.
+- **Bot creation handoff & Chief Orchestrator:** Ask any bot to spin up a new bot and hand off its
+  first task (`create_bot`), and designate one bot as the **Chief Orchestrator** with optional
+  **Auto-approve subordinate bots** so subordinate bots inherit approval automatically or escalate
+  via `request_approval`.
+- **Proactive check-ins & self-follow-ups:** Configurable heartbeat intervals with quiet hours,
+  silent `[[NO_ACTION]]` suppression, and bot self-scheduled reminders (`schedule_followup`,
+  `list_followups`, `cancel_followup`).
+- **Skills & Integrations:** Per-bot reusable skills (`SKILL.md`), shared/per-bot Composio & custom
+  HTTP MCP servers, 2-way Telegram channels, outbound Slack/Discord/JSON webhooks, and Google Meet
+  integration.
 
 ## Running it
 
