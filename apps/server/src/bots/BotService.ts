@@ -1,6 +1,3 @@
-import * as NodeChildProcess from "node:child_process";
-import * as NodeFSP from "node:fs/promises";
-import * as NodeUtil from "node:util";
 import {
   Bot,
   BotAvatarValue,
@@ -8,7 +5,6 @@ import {
   BotId,
   CommandId,
   MessageId,
-  type BotAvatarImageUrl,
   type BotComposioConfig,
   type BotConnectComposioAppInput,
   type BotConnectComposioAppResult,
@@ -71,7 +67,6 @@ import {
   type OrchestrationV2CreationSource,
   type ScheduledTaskId,
   ThreadId,
-  BOT_AVATAR_IMAGE_MAX_LENGTH,
   BOT_DOCS_MAX_COUNT,
   BOT_NOTES_MAX_LENGTH,
   BOT_ROOMS_MAX_COUNT,
@@ -80,6 +75,7 @@ import {
   clampManagedRuntimeMode,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -94,6 +90,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import { loadAvatarImageFromFile } from "./BotAvatarFile.ts";
 import {
   COMPOSIO_DEFAULT_MCP_URL,
   callRemoteMcpTool,
@@ -836,9 +833,7 @@ const failureMessage = (error: unknown, fallback: string): string => {
 const stringify = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const isBotAvatarValue = Schema.is(BotAvatarValue);
 const decodeRoomMemberIds = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(BotId)));
-const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 
-const MAX_AVATAR_FILE_BYTES = 20 * 1024 * 1024;
 const BOT_DM_WINDOW_MS = 2 * 60_000;
 const BOT_DM_MAX_PER_PAIR = 6;
 const BOT_ROOM_MAX_CONSECUTIVE_BOT_HOPS = 4;
@@ -860,171 +855,6 @@ interface BotRoomMessageRow {
   readonly sender_name: string;
   readonly body: string;
   readonly created_at: string;
-}
-
-function detectRasterImageMime(
-  bytes: Buffer,
-): "image/png" | "image/jpeg" | "image/webp" | "image/gif" | null {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  ) {
-    return "image/png";
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
-    bytes.subarray(8, 12).toString("ascii") === "WEBP"
-  ) {
-    return "image/webp";
-  }
-  if (
-    bytes.length >= 6 &&
-    (bytes.subarray(0, 6).toString("ascii") === "GIF87a" ||
-      bytes.subarray(0, 6).toString("ascii") === "GIF89a")
-  ) {
-    return "image/gif";
-  }
-  return null;
-}
-
-async function resizeAvatarWithTool(imagePath: string): Promise<BotAvatarImageUrl | null> {
-  const attempts: ReadonlyArray<{
-    readonly cmd: string;
-    readonly args: ReadonlyArray<string>;
-    readonly mime: "image/webp" | "image/jpeg";
-  }> = [
-    {
-      cmd: "magick",
-      args: [
-        imagePath,
-        "-auto-orient",
-        "-thumbnail",
-        "160x160^",
-        "-gravity",
-        "center",
-        "-extent",
-        "160x160",
-        "-quality",
-        "82",
-        "webp:-",
-      ],
-      mime: "image/webp",
-    },
-    {
-      cmd: "magick",
-      args: [
-        imagePath,
-        "-auto-orient",
-        "-thumbnail",
-        "160x160^",
-        "-gravity",
-        "center",
-        "-extent",
-        "160x160",
-        "-quality",
-        "75",
-        "jpeg:-",
-      ],
-      mime: "image/jpeg",
-    },
-    {
-      cmd: "ffmpeg",
-      args: [
-        "-v",
-        "error",
-        "-i",
-        imagePath,
-        "-vf",
-        "scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
-        "-frames:v",
-        "1",
-        "-f",
-        "image2pipe",
-        "-vcodec",
-        "libwebp",
-        "-q:v",
-        "82",
-        "-",
-      ],
-      mime: "image/webp",
-    },
-    {
-      cmd: "ffmpeg",
-      args: [
-        "-v",
-        "error",
-        "-i",
-        imagePath,
-        "-vf",
-        "scale=160:160:force_original_aspect_ratio=increase,crop=160:160",
-        "-frames:v",
-        "1",
-        "-f",
-        "image2pipe",
-        "-vcodec",
-        "mjpeg",
-        "-q:v",
-        "5",
-        "-",
-      ],
-      mime: "image/jpeg",
-    },
-  ];
-  for (const attempt of attempts) {
-    try {
-      const result = await execFileAsync(attempt.cmd, [...attempt.args], {
-        encoding: "buffer",
-        maxBuffer: 2 * 1024 * 1024,
-        timeout: 10_000,
-      });
-      const buf = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
-      if (buf.length === 0) continue;
-      const dataUrl = `data:${attempt.mime};base64,${buf.toString("base64")}`;
-      if (dataUrl.length <= BOT_AVATAR_IMAGE_MAX_LENGTH && isBotAvatarValue(dataUrl)) {
-        return dataUrl as BotAvatarImageUrl;
-      }
-    } catch {
-      // Try next converter
-    }
-  }
-  return null;
-}
-
-async function loadAvatarImageFromFile(imagePath: string): Promise<BotAvatarImageUrl> {
-  const trimmed = imagePath.trim();
-  if (!trimmed) {
-    throw new Error("imagePath cannot be empty.");
-  }
-  const stat = await NodeFSP.stat(trimmed);
-  if (!stat.isFile()) {
-    throw new Error("imagePath must point to a file.");
-  }
-  if (stat.size > MAX_AVATAR_FILE_BYTES) {
-    throw new Error("Image file is too large (max 20 MB).");
-  }
-  const bytes = await NodeFSP.readFile(trimmed);
-  const mime = detectRasterImageMime(bytes);
-  if (mime === null) {
-    throw new Error("Unsupported image format. Use a PNG, JPG, WebP, or GIF file.");
-  }
-  const direct = `data:${mime};base64,${bytes.toString("base64")}`;
-  if (direct.length <= BOT_AVATAR_IMAGE_MAX_LENGTH && isBotAvatarValue(direct)) {
-    return direct as BotAvatarImageUrl;
-  }
-  const resized = await resizeAvatarWithTool(trimmed);
-  if (resized !== null) {
-    return resized;
-  }
-  throw new Error(
-    "Image exceeds avatar size limit and could not be resized automatically. Resize it to 160x160 PNG/WebP/JPG first.",
-  );
 }
 
 function escapeRegExp(value: string): string {
@@ -1815,6 +1645,28 @@ export const layer = Layer.effect(
       return yield* find(BotId.make(updated[0]!.bot_id));
     });
 
+    const wakeBotInternal = Effect.fn("BotService.wakeBotInternal")(function* (
+      botId: BotId,
+      reason: string,
+      prompt: string,
+      createdBy: OrchestrationV2Actor = "agent",
+      creationSource: OrchestrationV2CreationSource = "mcp",
+    ) {
+      const nonce = yield* random
+        .uuidV4()
+        .pipe(
+          Effect.mapError((cause) => botError("Could not generate wake id.", { botId, cause })),
+        );
+      return yield* wakeFor(botId, {
+        reason,
+        prompt,
+        commandId: CommandId.make(`bot-wake:${botId}:${nonce}`),
+        messageId: MessageId.make(`bot-msg:${nonce}`),
+        createdBy,
+        creationSource,
+      });
+    });
+
     const findActiveOrchestrator = Effect.fn("BotService.findActiveOrchestrator")(function* () {
       const { bots } = yield* list();
       return (
@@ -1887,11 +1739,11 @@ export const layer = Layer.effect(
           "",
           `Report progress or results back to "${creator.name}" via t3_bot(action: "message_bot", targetBot: "${creator.name}", message: "...") when appropriate.`,
         ].join("\n");
-        const woke = yield* wakeFor(created.id, {
-          source: "trigger",
-          label: `Handoff from bot ${creator.name}`,
-          prompt: handoffPrompt,
-        });
+        const woke = yield* wakeBotInternal(
+          created.id,
+          `handoff from bot "${creator.name}"`,
+          handoffPrompt,
+        );
         threadId = woke.threadId;
       }
 
@@ -1937,11 +1789,11 @@ export const layer = Layer.effect(
         "",
         `Review this request as Chief Orchestrator. Reply directly to "${requester.name}" with t3_bot(action: "message_bot", targetBot: "${requester.name}", message: "APPROVED: ..." or "DENIED: ...").`,
       ].join("\n");
-      yield* wakeFor(orchestrator.id, {
-        source: "trigger",
-        label: `Approval request from ${requester.name}`,
+      yield* wakeBotInternal(
+        orchestrator.id,
+        `approval request from bot "${requester.name}"`,
         prompt,
-      });
+      );
       return {
         approved: false,
         autoApproved: false,
@@ -1977,7 +1829,7 @@ export const layer = Layer.effect(
       if (!target.enabled) {
         return yield* botError(`Bot "${target.name}" is paused.`);
       }
-      const nowMs = Date.now();
+      const nowMs = yield* Clock.currentTimeMillis;
       const pairKey = `${sender.id}->${target.id}`;
       const recent = (dmTimestampsByPair.get(pairKey) ?? []).filter(
         (ts) => nowMs - ts < BOT_DM_WINDOW_MS,
@@ -1996,11 +1848,11 @@ export const layer = Layer.effect(
         "",
         `If "${sender.name}" needs a reply back, call t3_bot(action: "message_bot", targetBot: "${sender.name}", message: "...") once with your answer. Avoid back-and-forth chatter when the task is complete.`,
       ].join("\n");
-      const { threadId } = yield* wakeFor(target.id, {
-        source: "trigger",
-        label: `Message from bot ${sender.name}`,
+      const { threadId } = yield* wakeBotInternal(
+        target.id,
+        `message from bot "${sender.name}"`,
         prompt,
-      });
+      );
       return { targetBotId: target.id, targetBotName: target.name, threadId };
     });
 
@@ -2145,11 +1997,13 @@ export const layer = Layer.effect(
               ? `Room #${input.room.name}`
               : `Room #${input.room.name} (${input.senderName})`;
           for (const target of targets) {
-            const woken = yield* wakeFor(target.id, {
-              source: "trigger",
+            const woken = yield* wakeBotInternal(
+              target.id,
               label,
               prompt,
-            }).pipe(Effect.option);
+              input.senderKind === "owner" ? "user" : "agent",
+              input.senderKind === "owner" ? "web" : "mcp",
+            ).pipe(Effect.option);
             if (Option.isSome(woken)) {
               wokenBotIds.push(target.id);
             }
