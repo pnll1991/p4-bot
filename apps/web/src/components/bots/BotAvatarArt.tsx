@@ -397,9 +397,8 @@ export function BotAvatarPicker({
         gt("Could not load image"),
         error instanceof Error ? error.message : gt("Choose a PNG, JPG, WebP, or GIF image."),
       );
-    } finally {
-      setProcessing(false);
     }
+    setProcessing(false);
   };
 
   return (

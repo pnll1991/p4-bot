@@ -53,10 +53,9 @@ const handlers = {
             },
           };
         }
-        const bot =
-          scope.thread === undefined
-            ? null
-            : yield* bots.findByThread(scope.thread.threadId).pipe(Effect.mapError(refused));
+        if (scope.thread === undefined) return yield* notABot();
+        const threadId = scope.thread.threadId;
+        const bot = yield* bots.findByThread(threadId).pipe(Effect.mapError(refused));
         if (bot === null) return yield* notABot();
         if (input.action === "list_skills") {
           return {
@@ -75,7 +74,7 @@ const handlers = {
             return yield* invalid("read_doc needs `doc` (the document id or title).");
           }
           const doc = yield* bots
-            .getDocForThread({ threadId: scope.thread.threadId, doc: input.doc })
+            .getDocForThread({ threadId, doc: input.doc })
             .pipe(Effect.mapError(refused));
           return {
             doc: {
