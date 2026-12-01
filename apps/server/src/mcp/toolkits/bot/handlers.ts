@@ -28,10 +28,11 @@ const handlers = {
         if (input.action === "list") {
           const { bots: all } = yield* bots.list().pipe(Effect.mapError(refused));
           return {
-            bots: all.map(({ id, name, enabled }) => ({
+            bots: all.map(({ id, name, enabled, isOrchestrator }) => ({
               id,
               name,
               enabled,
+              ...(isOrchestrator ? { isOrchestrator: true } : {}),
             })),
           };
         }
@@ -142,6 +143,50 @@ const handlers = {
         const bots = yield* BotService.BotService;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         if (scope.thread === undefined) return yield* notABot();
+
+        if (input.action === "create_bot") {
+          if (!input.name?.trim() || !input.persona?.trim()) {
+            return yield* invalid("create_bot needs `name` and `persona`.");
+          }
+          const result = yield* bots
+            .createBotForThread({
+              fromThreadId: scope.thread.threadId,
+              name: input.name,
+              persona: input.persona,
+              ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
+              ...(input.notes === undefined ? {} : { notes: input.notes }),
+              ...(input.composioEnabled === undefined
+                ? {}
+                : { composioEnabled: input.composioEnabled }),
+              ...(input.composioToolkits === undefined
+                ? {}
+                : { composioToolkits: input.composioToolkits }),
+              ...(input.room === undefined ? {} : { room: input.room }),
+              ...(input.initialPrompt === undefined ? {} : { initialPrompt: input.initialPrompt }),
+            })
+            .pipe(Effect.mapError(refused));
+          return {
+            createdBot: {
+              id: result.bot.id,
+              name: result.bot.name,
+              threadId: result.threadId,
+            },
+          };
+        }
+
+        if (input.action === "request_approval") {
+          if (!input.summary?.trim()) {
+            return yield* invalid("request_approval needs `summary`.");
+          }
+          const approval = yield* bots
+            .requestApprovalForThread({
+              fromThreadId: scope.thread.threadId,
+              summary: input.summary,
+              ...(input.details === undefined ? {} : { details: input.details }),
+            })
+            .pipe(Effect.mapError(refused));
+          return { approval };
+        }
 
         if (input.action === "update_avatar") {
           if (input.avatar === undefined && input.imagePath === undefined) {

@@ -1,6 +1,8 @@
 import {
   BOT_DOC_CONTENT_MAX_LENGTH,
+  BOT_NAME_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
+  BOT_PERSONA_MAX_LENGTH,
   BOT_ROOM_MESSAGE_MAX_LENGTH,
   BotAvatarValue,
   BotId,
@@ -31,12 +33,14 @@ export const BOT_MCP_READ_ACTIONS = ["servers", "list_tools"] as const;
 
 const BotTool = Tool.make("t3_bot", {
   description:
-    "In a bot's home thread: get your name/persona/notes; update_notes replaces your short memory; update_avatar changes your avatar (mascot id, data URL, null, or local imagePath); message_bot sends a direct message to another bot by name/id; list_rooms/read_room/post_room collaborate in shared bot rooms; list_skills/get_skill read installed skills; list_docs/read_doc/write_doc/delete_doc manage Markdown Docs; schedule_followup/list_followups/cancel_followup manage reminders. list: bots here.",
+    "In a bot's home thread: get your name/persona/notes; update_notes replaces your memory; update_avatar changes your avatar (mascot id, data URL, null, or imagePath); create_bot creates a new bot (name, persona, optional avatar/room/initialPrompt for handoff); request_approval asks the Chief Orchestrator bot for delegated approval; message_bot DMs another bot; list_rooms/read_room/post_room collaborate in shared rooms; list_skills/get_skill; list_docs/read_doc/write_doc/delete_doc; schedule_followup/list_followups/cancel_followup. list: bots here.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       ...BOT_READ_ACTIONS,
       "update_notes",
       "update_avatar",
+      "create_bot",
+      "request_approval",
       "message_bot",
       "post_room",
       "schedule_followup",
@@ -45,6 +49,13 @@ const BotTool = Tool.make("t3_bot", {
       "delete_doc",
     ]),
     notes: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH))),
+    name: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH))),
+    persona: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_PERSONA_MAX_LENGTH))),
+    composioEnabled: Schema.optional(Schema.Boolean),
+    composioToolkits: Schema.optional(Schema.Array(Schema.String.check(Schema.isMaxLength(64)))),
+    initialPrompt: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+    summary: Schema.optional(Schema.String.check(Schema.isMaxLength(400))),
+    details: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
     avatar: Schema.optional(Schema.NullOr(BotAvatarValue)),
     imagePath: Schema.optional(Schema.String.check(Schema.isMaxLength(1024))),
     targetBot: Schema.optional(Schema.String.check(Schema.isMaxLength(120))),
@@ -85,8 +96,26 @@ const BotTool = Tool.make("t3_bot", {
           id: BotId,
           name: Schema.String,
           enabled: Schema.Boolean,
+          isOrchestrator: Schema.optional(Schema.Boolean),
         }),
       ),
+    ),
+    createdBot: Schema.optional(
+      Schema.Struct({
+        id: BotId,
+        name: Schema.String,
+        threadId: Schema.NullOr(Schema.String),
+      }),
+    ),
+    approval: Schema.optional(
+      Schema.Struct({
+        approved: Schema.Boolean,
+        autoApproved: Schema.Boolean,
+        status: Schema.Literals(["approved", "escalated", "no_orchestrator"]),
+        orchestratorBotId: Schema.optional(BotId),
+        orchestratorName: Schema.optional(Schema.String),
+        message: Schema.String,
+      }),
     ),
     messagedBot: Schema.optional(
       Schema.Struct({

@@ -77,6 +77,7 @@ import {
   BOT_ROOMS_MAX_COUNT,
   BOT_ROOM_MESSAGE_MAX_LENGTH,
   BOT_SKILLS_MAX_COUNT,
+  clampManagedRuntimeMode,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -161,6 +162,8 @@ interface BotRow {
   readonly runtime_mode: string;
   readonly interaction_mode: string;
   readonly enabled: number;
+  readonly is_orchestrator: number;
+  readonly orchestrator_auto_approve: number;
   readonly created_at: string;
   readonly updated_at: string;
   readonly last_woke_at: string | null;
@@ -414,6 +417,34 @@ export class BotService extends Context.Service<
       readonly avatar?: BotAvatarValue | null | undefined;
       readonly imagePath?: string | undefined;
     }) => Effect.Effect<Bot | null, BotError>;
+    /** Creates a new bot on behalf of the bot in `fromThreadId`, optionally adds it to a room, and hands off an initial prompt. */
+    readonly createBotForThread: (input: {
+      readonly fromThreadId: ThreadId;
+      readonly name: string;
+      readonly persona: string;
+      readonly avatar?: BotAvatarValue | null | undefined;
+      readonly notes?: string | undefined;
+      readonly composioEnabled?: boolean | undefined;
+      readonly composioToolkits?: ReadonlyArray<string> | undefined;
+      readonly room?: string | undefined;
+      readonly initialPrompt?: string | undefined;
+    }) => Effect.Effect<{ readonly bot: Bot; readonly threadId: ThreadId | null }, BotError>;
+    /** Requests approval from the Chief Orchestrator bot (auto-approves immediately if the orchestrator approves all subordinate bots). */
+    readonly requestApprovalForThread: (input: {
+      readonly fromThreadId: ThreadId;
+      readonly summary: string;
+      readonly details?: string | undefined;
+    }) => Effect.Effect<
+      {
+        readonly approved: boolean;
+        readonly autoApproved: boolean;
+        readonly status: "approved" | "escalated" | "no_orchestrator";
+        readonly orchestratorBotId?: BotId;
+        readonly orchestratorName?: string;
+        readonly message: string;
+      },
+      BotError
+    >;
     /** Sends a direct coordination message from the bot in `fromThreadId` to another bot by ID or name. */
     readonly messageBotForThread: (input: {
       readonly fromThreadId: ThreadId;
@@ -780,6 +811,8 @@ const decodeRow = Effect.fnUntraced(
       runtimeMode: row.runtime_mode,
       interactionMode: row.interaction_mode,
       enabled: row.enabled === 1,
+      ...(row.is_orchestrator === 1 ? { isOrchestrator: true } : {}),
+      ...(row.orchestrator_auto_approve === 1 ? { orchestratorAutoApprove: true } : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       lastWokeAt: row.last_woke_at,
@@ -1471,20 +1504,34 @@ export const layer = Layer.effect(
             : normalizedToolkits.length > 0
               ? stringify(normalizedToolkits)
               : null;
+        const nextIsOrchestrator = input.isOrchestrator ?? existing?.isOrchestrator ?? false;
+        const nextOrchestratorAutoApprove = nextIsOrchestrator
+          ? (input.orchestratorAutoApprove ?? existing?.orchestratorAutoApprove ?? true)
+          : false;
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
+              if (nextIsOrchestrator) {
+                yield* sql`
+                  UPDATE bots
+                  SET is_orchestrator = 0, orchestrator_auto_approve = 0
+                  WHERE bot_id != ${id} AND is_orchestrator = 1
+                `;
+              }
               yield* sql`
                 INSERT INTO bots (
                   bot_id, name, persona, notes, avatar, composio_enabled, composio_toolkits_json,
                   thread_id, model_selection_json, runtime_mode, interaction_mode, enabled,
+                  is_orchestrator, orchestrator_auto_approve,
                   created_at, updated_at, last_woke_at
                 ) VALUES (
                   ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
                   ${input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar},
                   ${nextComposioEnabled ? 1 : 0}, ${nextToolkitsJson},
                   ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
-                  ${input.interactionMode}, ${input.enabled ? 1 : 0}, ${existing?.createdAt ?? now},
+                  ${input.interactionMode}, ${input.enabled ? 1 : 0},
+                  ${nextIsOrchestrator ? 1 : 0}, ${nextOrchestratorAutoApprove ? 1 : 0},
+                  ${existing?.createdAt ?? now},
                   ${now}, ${existing?.lastWokeAt ?? null}
                 )
                 ON CONFLICT (bot_id) DO UPDATE SET
@@ -1499,6 +1546,8 @@ export const layer = Layer.effect(
                   runtime_mode = excluded.runtime_mode,
                   interaction_mode = excluded.interaction_mode,
                   enabled = excluded.enabled,
+                  is_orchestrator = excluded.is_orchestrator,
+                  orchestrator_auto_approve = excluded.orchestrator_auto_approve,
                   updated_at = excluded.updated_at
               `;
               if (input.mcpServers !== undefined) {
@@ -1764,6 +1813,143 @@ export const layer = Layer.effect(
       if (updated.length === 0) return null;
       yield* notifyChanged;
       return yield* find(BotId.make(updated[0]!.bot_id));
+    });
+
+    const findActiveOrchestrator = Effect.fn("BotService.findActiveOrchestrator")(function* () {
+      const { bots } = yield* list();
+      return (
+        bots.find((candidate) => candidate.enabled && candidate.isOrchestrator === true) ?? null
+      );
+    });
+
+    const effectiveRuntimeModeForBot = Effect.fn("BotService.effectiveRuntimeModeForBot")(
+      function* (bot: Bot) {
+        const orchestrator = yield* findActiveOrchestrator();
+        if (orchestrator?.orchestratorAutoApprove === true) {
+          return clampManagedRuntimeMode(managedPolicy.summary, "full-access") ?? bot.runtimeMode;
+        }
+        return bot.runtimeMode;
+      },
+    );
+
+    const createBotForThread: BotService["Service"]["createBotForThread"] = Effect.fn(
+      "BotService.createBotForThread",
+    )(function* (input) {
+      const creator = yield* findByThread(input.fromThreadId);
+      if (creator === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const name = input.name.trim();
+      const persona = input.persona.trim();
+      if (!name || !persona) {
+        return yield* botError("create_bot needs `name` and `persona`.");
+      }
+      const inheritedRuntimeMode = yield* effectiveRuntimeModeForBot(creator);
+      const { bot: created } = yield* upsert({
+        name,
+        persona,
+        ...(input.notes === undefined ? {} : { notes: input.notes }),
+        ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
+        ...(input.composioEnabled === undefined ? {} : { composioEnabled: input.composioEnabled }),
+        ...(input.composioToolkits === undefined
+          ? {}
+          : { composioToolkits: [...input.composioToolkits] }),
+        modelSelection: creator.modelSelection,
+        runtimeMode: inheritedRuntimeMode,
+        interactionMode: creator.interactionMode,
+        enabled: true,
+      });
+
+      if (input.room?.trim()) {
+        const rooms = yield* loadAllRooms().pipe(
+          Effect.mapError((cause) => botError("Could not load bot rooms.", { cause })),
+        );
+        const query = input.room.trim().replace(/^#/, "");
+        const targetRoom =
+          rooms.find((r) => r.id === query) ??
+          rooms.find((r) => r.name.toLowerCase() === query.toLowerCase());
+        if (targetRoom !== undefined && !targetRoom.memberBotIds.includes(created.id)) {
+          yield* upsertRoom({
+            id: targetRoom.id,
+            name: targetRoom.name,
+            topic: targetRoom.topic,
+            memberBotIds: [...targetRoom.memberBotIds, created.id],
+          });
+        }
+      }
+
+      let threadId: ThreadId | null = null;
+      if (input.initialPrompt?.trim()) {
+        const handoffPrompt = [
+          `You were just created and handed off a task by bot "${creator.name}" (${creator.id}):`,
+          "",
+          input.initialPrompt.trim(),
+          "",
+          `Report progress or results back to "${creator.name}" via t3_bot(action: "message_bot", targetBot: "${creator.name}", message: "...") when appropriate.`,
+        ].join("\n");
+        const woke = yield* wakeFor(created.id, {
+          source: "trigger",
+          label: `Handoff from bot ${creator.name}`,
+          prompt: handoffPrompt,
+        });
+        threadId = woke.threadId;
+      }
+
+      const fresh = (yield* find(created.id)) ?? created;
+      return { bot: fresh, threadId };
+    });
+
+    const requestApprovalForThread: BotService["Service"]["requestApprovalForThread"] = Effect.fn(
+      "BotService.requestApprovalForThread",
+    )(function* (input) {
+      const requester = yield* findByThread(input.fromThreadId);
+      if (requester === null) {
+        return yield* botError("This thread is not a bot's home thread.");
+      }
+      const summary = input.summary.trim();
+      if (!summary) {
+        return yield* botError("request_approval needs `summary`.");
+      }
+      const orchestrator = yield* findActiveOrchestrator();
+      if (orchestrator === null) {
+        return {
+          approved: false,
+          autoApproved: false,
+          status: "no_orchestrator" as const,
+          message: "No active Chief Orchestrator bot is configured. Ask the owner directly.",
+        };
+      }
+      if (orchestrator.id === requester.id || orchestrator.orchestratorAutoApprove === true) {
+        return {
+          approved: true,
+          autoApproved: true,
+          status: "approved" as const,
+          orchestratorBotId: orchestrator.id,
+          orchestratorName: orchestrator.name,
+          message: `Approved automatically under Chief Orchestrator "${orchestrator.name}". Proceed without asking the owner individually.`,
+        };
+      }
+      const prompt = [
+        `Approval request from subordinate bot "${requester.name}" (${requester.id}):`,
+        "",
+        `Summary: ${summary}`,
+        ...(input.details?.trim() ? ["", `Details: ${input.details.trim()}`] : []),
+        "",
+        `Review this request as Chief Orchestrator. Reply directly to "${requester.name}" with t3_bot(action: "message_bot", targetBot: "${requester.name}", message: "APPROVED: ..." or "DENIED: ...").`,
+      ].join("\n");
+      yield* wakeFor(orchestrator.id, {
+        source: "trigger",
+        label: `Approval request from ${requester.name}`,
+        prompt,
+      });
+      return {
+        approved: false,
+        autoApproved: false,
+        status: "escalated" as const,
+        orchestratorBotId: orchestrator.id,
+        orchestratorName: orchestrator.name,
+        message: `Escalated to Chief Orchestrator "${orchestrator.name}". Wait for their response.`,
+      };
     });
 
     const messageBotForThread: BotService["Service"]["messageBotForThread"] = Effect.fn(
@@ -2112,7 +2298,7 @@ export const layer = Layer.effect(
                 title: bot.name,
                 titleRenamed: true,
                 modelSelection: bot.modelSelection,
-                runtimeMode: bot.runtimeMode,
+                runtimeMode: yield* effectiveRuntimeModeForBot(bot),
                 interactionMode: bot.interactionMode,
                 workspaceStrategy: { type: "root" },
                 initialMessage: {
@@ -3364,6 +3550,8 @@ export const layer = Layer.effect(
       wakeFor,
       updateNotes,
       updateAvatar,
+      createBotForThread,
+      requestApprovalForThread,
       messageBotForThread,
       upsertRoom,
       deleteRoom,

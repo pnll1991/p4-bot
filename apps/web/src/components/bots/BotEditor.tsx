@@ -34,6 +34,7 @@ import {
   CameraIcon,
   CheckIcon,
   CopyIcon,
+  CrownIcon,
   FileTextIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
@@ -94,6 +95,8 @@ interface BotDraft {
   readonly persona?: string;
   readonly notes?: string;
   readonly avatar?: BotAvatarValue;
+  readonly isOrchestrator?: boolean;
+  readonly orchestratorAutoApprove?: boolean;
   readonly modelSelection?: ModelSelection;
   readonly runtimeMode?: RuntimeMode;
 }
@@ -131,6 +134,9 @@ export function BotEditor({
   const persona = draft.persona ?? bot.persona;
   const notes = draft.notes ?? bot.notes;
   const avatar = draft.avatar ?? resolveBotAvatar(bot.avatar, bot.id);
+  const isOrchestrator = draft.isOrchestrator ?? bot.isOrchestrator === true;
+  const orchestratorAutoApprove =
+    draft.orchestratorAutoApprove ?? bot.orchestratorAutoApprove === true;
   const runtimeMode = draft.runtimeMode ?? bot.runtimeMode;
   const selection = useBotModelSelection(environmentId, draft.modelSelection ?? bot.modelSelection);
   const dirty =
@@ -138,6 +144,10 @@ export function BotEditor({
     (draft.persona !== undefined && draft.persona !== bot.persona) ||
     (draft.notes !== undefined && draft.notes !== bot.notes) ||
     (draft.avatar !== undefined && draft.avatar !== resolveBotAvatar(bot.avatar, bot.id)) ||
+    (draft.isOrchestrator !== undefined &&
+      draft.isOrchestrator !== (bot.isOrchestrator === true)) ||
+    (draft.orchestratorAutoApprove !== undefined &&
+      draft.orchestratorAutoApprove !== (bot.orchestratorAutoApprove === true)) ||
     (draft.runtimeMode !== undefined && draft.runtimeMode !== bot.runtimeMode) ||
     (draft.modelSelection !== undefined &&
       JSON.stringify(draft.modelSelection) !== JSON.stringify(bot.modelSelection));
@@ -162,6 +172,10 @@ export function BotEditor({
         // Only notes the owner edited are sent; otherwise the bot's own latest notes stay.
         ...(draft.notes === undefined ? {} : { notes: draft.notes }),
         ...(draft.avatar === undefined ? {} : { avatar: draft.avatar }),
+        ...(draft.isOrchestrator === undefined ? {} : { isOrchestrator: draft.isOrchestrator }),
+        ...(draft.orchestratorAutoApprove === undefined
+          ? {}
+          : { orchestratorAutoApprove: draft.orchestratorAutoApprove }),
         modelSelection: selection,
         runtimeMode: clampManagedRuntimeMode(managedPolicy, runtimeMode) ?? runtimeMode,
         interactionMode: bot.interactionMode,
@@ -266,9 +280,17 @@ export function BotEditor({
           ) : null}
         </button>
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 className="truncate text-xl leading-tight font-semibold tracking-tight">
-            {name.trim() || bot.name}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-xl leading-tight font-semibold tracking-tight">
+              {name.trim() || bot.name}
+            </h2>
+            {isOrchestrator ? (
+              <Badge variant="secondary" size="sm">
+                <CrownIcon className="size-3" />
+                <T>Orchestrator</T>
+              </Badge>
+            ) : null}
+          </div>
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
             <span className="truncate">
               <BotStatusLine bot={bot} environmentId={environmentId} />
@@ -362,6 +384,59 @@ export function BotEditor({
           }
           onRuntimeModeChange={(next) => setDraft((current) => ({ ...current, runtimeMode: next }))}
         />
+        <div className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 text-sm font-medium">
+                <CrownIcon className="size-3.5 text-muted-foreground" />
+                <T>Chief Orchestrator</T>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  Make this bot the lead orchestrator. Other bots report to it for approvals and
+                  delegated work. Only one bot can hold this role at a time.
+                </T>
+              </p>
+            </div>
+            <Switch
+              checked={isOrchestrator}
+              disabled={busy || !canEdit}
+              aria-label={gt("Chief Orchestrator")}
+              onCheckedChange={(checked) =>
+                setDraft((current) => ({
+                  ...current,
+                  isOrchestrator: checked,
+                  orchestratorAutoApprove: checked
+                    ? (current.orchestratorAutoApprove ?? true)
+                    : false,
+                }))
+              }
+            />
+          </div>
+          {isOrchestrator ? (
+            <div className="flex items-start justify-between gap-3 border-t border-border/60 pt-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-medium">
+                  <T>Auto-approve subordinate bots</T>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    When enabled, subordinate bots inherit full approval automatically and will not
+                    stop to ask for individual approvals.
+                  </T>
+                </p>
+              </div>
+              <Switch
+                checked={orchestratorAutoApprove}
+                disabled={busy || !canEdit}
+                aria-label={gt("Auto-approve subordinate bots")}
+                onCheckedChange={(checked) =>
+                  setDraft((current) => ({ ...current, orchestratorAutoApprove: checked }))
+                }
+              />
+            </div>
+          ) : null}
+        </div>
         {dirty ? (
           <div className="flex justify-end gap-2 pt-1">
             <Button

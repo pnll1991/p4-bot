@@ -520,6 +520,10 @@ export const Bot = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   /** Off pauses the bot: its triggers do nothing and the owner cannot wake it until resumed. */
   enabled: Schema.Boolean,
+  /** Marks this bot as the Chief Orchestrator (at most one bot per server). */
+  isOrchestrator: Schema.optional(Schema.Boolean),
+  /** When this Chief Orchestrator has auto-approve enabled, subordinate bots inherit full approval automatically. */
+  orchestratorAutoApprove: Schema.optional(Schema.Boolean),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   lastWokeAt: Schema.NullOr(IsoDateTime),
@@ -640,6 +644,10 @@ export const BotUpsertInput = Schema.Struct({
   ),
   /** Omitted keeps the stored proactive heartbeat settings. */
   proactive: Schema.optional(BotProactiveConfig),
+  /** Omitted keeps the stored Chief Orchestrator flag. Setting true demotes any previous orchestrator. */
+  isOrchestrator: Schema.optional(Schema.Boolean),
+  /** Omitted keeps the stored Chief Orchestrator auto-approve flag. */
+  orchestratorAutoApprove: Schema.optional(Schema.Boolean),
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
