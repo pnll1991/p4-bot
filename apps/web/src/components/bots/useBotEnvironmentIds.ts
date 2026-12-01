@@ -107,5 +107,5 @@ export function useBotForThread(
   );
   return threadId === null
     ? null
-    : (bots.data?.bots.find((bot) => bot.threadId === threadId) ?? null);
+    : (bots.data?.bots?.find((bot) => bot.threadId === threadId) ?? null);
 }
