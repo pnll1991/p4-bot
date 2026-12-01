@@ -57,6 +57,15 @@ export function sortBots(bots: ReadonlyArray<Bot>): ReadonlyArray<Bot> {
   );
 }
 
+/** When collapsed, keep only orchestrator bots visible in the sidebar. */
+export function visibleSidebarBotEntries<T extends { readonly bot: Pick<Bot, "isOrchestrator"> }>(
+  entries: ReadonlyArray<T>,
+  expanded: boolean,
+): ReadonlyArray<T> {
+  if (expanded) return entries;
+  return entries.filter((entry) => entry.bot.isOrchestrator === true);
+}
+
 /** Whether the home thread has a turn in flight. */
 export function isBotThreadWorking(
   thread: {

@@ -12,6 +12,7 @@ import {
   parseBotWakeMessage,
   sortBots,
   splitBotReplyIntoBubbles,
+  visibleSidebarBotEntries,
 } from "./bots.logic";
 
 const NOW = Date.parse("2026-11-28T12:00:00.000Z");
@@ -54,6 +55,23 @@ describe("bot lists", () => {
       bot({ id: "3" as Bot["id"], name: "Bob" }),
     ]);
     expect(sorted.map((entry) => entry.name)).toEqual(["Bob", "Zed", "Amy"]);
+  });
+
+  it("keeps only orchestrator bots visible when the sidebar section is collapsed", () => {
+    const entries = [
+      { bot: bot({ id: "1" as Bot["id"], name: "Alpha" }) },
+      { bot: bot({ id: "2" as Bot["id"], name: "Chief", isOrchestrator: true }) },
+      { bot: bot({ id: "3" as Bot["id"], name: "Beta", isOrchestrator: false }) },
+    ];
+    expect(visibleSidebarBotEntries(entries, true).map((entry) => entry.bot.name)).toEqual([
+      "Alpha",
+      "Chief",
+      "Beta",
+    ]);
+    expect(visibleSidebarBotEntries(entries, false).map((entry) => entry.bot.name)).toEqual([
+      "Chief",
+    ]);
+    expect(visibleSidebarBotEntries([entries[0]!, entries[2]!], false)).toEqual([]);
   });
 });
 

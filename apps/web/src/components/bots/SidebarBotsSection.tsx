@@ -22,6 +22,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup, SidebarMenuButton, useSidebar } from "../ui/sidebar";
 import { reportBotFailure } from "./botActions";
 import { BotCreateDialog } from "./BotCreateDialog";
+import { visibleSidebarBotEntries } from "./bots.logic";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
 import { useBotEnvironmentIds, useSidebarBots } from "./useBotEnvironmentIds";
 
@@ -57,7 +58,8 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
   const showEmptyCta = expanded && loaded && totalBots === 0 && canCreate;
   const showHeaderCreate = canCreate && loaded && !showEmptyCta;
   const showCollapsedCount = !expanded && totalBots > 0;
-  const hasVisibleRows = expanded && (totalBots > 0 || showEmptyCta);
+  const visibleEntries = visibleSidebarBotEntries(entries, expanded);
+  const hasVisibleRows = visibleEntries.length > 0 || showEmptyCta;
 
   const closeMobileSidebar = () => {
     if (isMobile) setOpenMobile(false);
@@ -123,7 +125,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
               </button>
             </li>
           ) : (
-            entries.map(({ environmentId, bot }) => (
+            visibleEntries.map(({ environmentId, bot }) => (
               <SidebarBotRow
                 key={`${environmentId}:${bot.id}`}
                 environmentId={environmentId}
