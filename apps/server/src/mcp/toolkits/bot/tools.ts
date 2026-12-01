@@ -1,6 +1,8 @@
 import {
   BOT_DOC_CONTENT_MAX_LENGTH,
   BOT_NOTES_MAX_LENGTH,
+  BOT_ROOM_MESSAGE_MAX_LENGTH,
+  BotAvatarValue,
   BotId,
   BotMcpServerKind,
   OrchestratorMcpFailure,
@@ -22,22 +24,32 @@ export const BOT_READ_ACTIONS = [
   "list_followups",
   "list_docs",
   "read_doc",
+  "list_rooms",
+  "read_room",
 ] as const;
 export const BOT_MCP_READ_ACTIONS = ["servers", "list_tools"] as const;
 
 const BotTool = Tool.make("t3_bot", {
   description:
-    "In a bot's home thread: get your name/persona/notes; update_notes replaces your short memory; list_skills/get_skill read installed skills; list_docs/read_doc/write_doc/delete_doc manage named Markdown documents (reports, plans, meeting notes, drafts) in your Docs tab; schedule_followup/list_followups/cancel_followup manage reminders for yourself. list: bots here.",
+    "In a bot's home thread: get your name/persona/notes; update_notes replaces your short memory; update_avatar changes your avatar (mascot id, data URL, null, or local imagePath); message_bot sends a direct message to another bot by name/id; list_rooms/read_room/post_room collaborate in shared bot rooms; list_skills/get_skill read installed skills; list_docs/read_doc/write_doc/delete_doc manage Markdown Docs; schedule_followup/list_followups/cancel_followup manage reminders. list: bots here.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       ...BOT_READ_ACTIONS,
       "update_notes",
+      "update_avatar",
+      "message_bot",
+      "post_room",
       "schedule_followup",
       "cancel_followup",
       "write_doc",
       "delete_doc",
     ]),
     notes: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_NOTES_MAX_LENGTH))),
+    avatar: Schema.optional(Schema.NullOr(BotAvatarValue)),
+    imagePath: Schema.optional(Schema.String.check(Schema.isMaxLength(1024))),
+    targetBot: Schema.optional(Schema.String.check(Schema.isMaxLength(120))),
+    message: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_ROOM_MESSAGE_MAX_LENGTH))),
+    room: Schema.optional(Schema.String.check(Schema.isMaxLength(120))),
     skill: Schema.optional(Schema.String),
     doc: Schema.optional(Schema.String.check(Schema.isMaxLength(140))),
     title: Schema.optional(Schema.String.check(Schema.isMaxLength(140))),
@@ -64,6 +76,7 @@ const BotTool = Tool.make("t3_bot", {
         name: Schema.String,
         persona: Schema.String,
         notes: Schema.String,
+        avatar: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     ),
     bots: Schema.optional(
@@ -74,6 +87,47 @@ const BotTool = Tool.make("t3_bot", {
           enabled: Schema.Boolean,
         }),
       ),
+    ),
+    messagedBot: Schema.optional(
+      Schema.Struct({
+        targetBotId: BotId,
+        targetBotName: Schema.String,
+        threadId: Schema.String,
+      }),
+    ),
+    rooms: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          topic: Schema.String,
+          memberBotIds: Schema.Array(BotId),
+          messageCount: Schema.Int,
+        }),
+      ),
+    ),
+    room: Schema.optional(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        topic: Schema.String,
+        messages: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            senderKind: Schema.String,
+            senderName: Schema.String,
+            body: Schema.String,
+            createdAt: Schema.String,
+          }),
+        ),
+      }),
+    ),
+    postedMessage: Schema.optional(
+      Schema.Struct({
+        id: Schema.String,
+        roomId: Schema.String,
+        wokenBotIds: Schema.Array(BotId),
+      }),
     ),
     skills: Schema.optional(
       Schema.Array(

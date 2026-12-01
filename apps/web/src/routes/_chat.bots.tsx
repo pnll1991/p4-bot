@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_chat/bots")({
   validateSearch: (raw: Record<string, unknown>): BotsSearch => ({
     ...(typeof raw.env === "string" && raw.env ? { env: sliceParam(raw.env) } : {}),
     ...(typeof raw.bot === "string" && raw.bot ? { bot: sliceParam(raw.bot) } : {}),
+    ...(typeof raw.room === "string" && raw.room ? { room: sliceParam(raw.room) } : {}),
   }),
   component: BotsPage,
 });

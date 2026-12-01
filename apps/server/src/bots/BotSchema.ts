@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 11;
+const BOT_SCHEMA_VERSION = 12;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -153,10 +153,32 @@ export const ensureBotSchema = Effect.gen(function* () {
       PRIMARY KEY (bot_id, doc_id)
     )
   `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_rooms (
+      room_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      topic TEXT NOT NULL DEFAULT '',
+      member_bot_ids_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_room_messages (
+      message_id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL,
+      sender_kind TEXT NOT NULL,
+      sender_bot_id TEXT,
+      sender_name TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_triggers_bot ON bot_triggers (bot_id)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_mcp_servers_bot ON bot_mcp_servers (bot_id, sort_order)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_skills_bot ON bot_skills (bot_id, sort_order)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_docs_bot ON bot_docs (bot_id, updated_at DESC)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS bot_room_messages_room ON bot_room_messages (room_id, created_at ASC)`;
   yield* sql`CREATE INDEX IF NOT EXISTS bot_meeting_sessions_bot ON bot_meeting_sessions (bot_id, created_at DESC)`;
   yield* sql`
     CREATE INDEX IF NOT EXISTS bots_thread ON bots (thread_id) WHERE thread_id IS NOT NULL

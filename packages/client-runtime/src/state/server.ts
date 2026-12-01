@@ -2194,6 +2194,28 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    upsertBotRoom: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:upsert-room",
+      tag: WS_METHODS.botsUpsertRoom,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    deleteBotRoom: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:delete-room",
+      tag: WS_METHODS.botsDeleteRoom,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    getBotRoomMessages: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:get-room-messages",
+      tag: WS_METHODS.botsGetRoomMessages,
+    }),
+    postBotRoomMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bot:post-room-message",
+      tag: WS_METHODS.botsPostRoomMessage,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
     setBotMeetingConfig: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bot:set-meeting-config",
       tag: WS_METHODS.botsSetMeetingConfig,

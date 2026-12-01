@@ -22,6 +22,10 @@ export const BOT_SKILL_CONTENT_MAX_LENGTH = 32_000;
 export const BOT_DOCS_MAX_COUNT = 100;
 export const BOT_DOC_TITLE_MAX_LENGTH = 140;
 export const BOT_DOC_CONTENT_MAX_LENGTH = 200_000;
+export const BOT_ROOMS_MAX_COUNT = 50;
+export const BOT_ROOM_NAME_MAX_LENGTH = 80;
+export const BOT_ROOM_TOPIC_MAX_LENGTH = 300;
+export const BOT_ROOM_MESSAGE_MAX_LENGTH = 16_000;
 export const BOT_AVATAR_IMAGE_MAX_LENGTH = 65_536;
 const BOT_COMPOSIO_MAX_TOOLKITS = 40;
 
@@ -522,11 +526,92 @@ export const Bot = Schema.Struct({
 });
 export type Bot = typeof Bot.Type;
 
+export const BotRoomId = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
+export type BotRoomId = typeof BotRoomId.Type;
+
+export const BotRoomMessageId = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
+export type BotRoomMessageId = typeof BotRoomMessageId.Type;
+
+export const BotRoomSenderKind = Schema.Literals(["owner", "bot"]);
+export type BotRoomSenderKind = typeof BotRoomSenderKind.Type;
+
+export const BotRoom = Schema.Struct({
+  id: BotRoomId,
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_ROOM_NAME_MAX_LENGTH)),
+  topic: Schema.String.check(Schema.isMaxLength(BOT_ROOM_TOPIC_MAX_LENGTH)),
+  memberBotIds: Schema.Array(BotId),
+  messageCount: Schema.Int,
+  lastMessageAt: Schema.NullOr(IsoDateTime),
+  lastMessagePreview: Schema.optional(Schema.String),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type BotRoom = typeof BotRoom.Type;
+
+export const BotRoomMessage = Schema.Struct({
+  id: BotRoomMessageId,
+  roomId: BotRoomId,
+  senderKind: BotRoomSenderKind,
+  senderBotId: Schema.NullOr(BotId),
+  senderName: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH)),
+  body: Schema.String.check(Schema.isMaxLength(BOT_ROOM_MESSAGE_MAX_LENGTH)),
+  createdAt: IsoDateTime,
+});
+export type BotRoomMessage = typeof BotRoomMessage.Type;
+
+export const BotUpsertRoomInput = Schema.Struct({
+  id: Schema.optional(BotRoomId),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_ROOM_NAME_MAX_LENGTH)),
+  topic: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_ROOM_TOPIC_MAX_LENGTH))),
+  memberBotIds: Schema.Array(BotId),
+});
+export type BotUpsertRoomInput = typeof BotUpsertRoomInput.Type;
+
+export const BotRoomMutationResult = Schema.Struct({
+  room: BotRoom,
+});
+export type BotRoomMutationResult = typeof BotRoomMutationResult.Type;
+
+export const BotDeleteRoomInput = Schema.Struct({
+  roomId: BotRoomId,
+});
+export type BotDeleteRoomInput = typeof BotDeleteRoomInput.Type;
+
+export const BotDeleteRoomResult = Schema.Struct({
+  roomId: BotRoomId,
+});
+export type BotDeleteRoomResult = typeof BotDeleteRoomResult.Type;
+
+export const BotGetRoomMessagesInput = Schema.Struct({
+  roomId: BotRoomId,
+  limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+});
+export type BotGetRoomMessagesInput = typeof BotGetRoomMessagesInput.Type;
+
+export const BotGetRoomMessagesResult = Schema.Struct({
+  room: BotRoom,
+  messages: ForwardCompatibleArray(BotRoomMessage),
+});
+export type BotGetRoomMessagesResult = typeof BotGetRoomMessagesResult.Type;
+
+export const BotPostRoomMessageInput = Schema.Struct({
+  roomId: BotRoomId,
+  body: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_ROOM_MESSAGE_MAX_LENGTH)),
+});
+export type BotPostRoomMessageInput = typeof BotPostRoomMessageInput.Type;
+
+export const BotPostRoomMessageResult = Schema.Struct({
+  message: BotRoomMessage,
+  wokenBotIds: Schema.Array(BotId),
+});
+export type BotPostRoomMessageResult = typeof BotPostRoomMessageResult.Type;
+
 export const BotListInput = Schema.Struct({});
 export type BotListInput = typeof BotListInput.Type;
 
 export const BotListResult = Schema.Struct({
   bots: ForwardCompatibleArray(Bot),
+  rooms: Schema.optional(ForwardCompatibleArray(BotRoom)),
   composio: Schema.optional(BotComposioConfig),
   meetingConfig: Schema.optional(BotMeetingConfig),
 });

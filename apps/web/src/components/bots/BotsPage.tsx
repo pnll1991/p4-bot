@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { EnvironmentId, type Bot } from "@t3tools/contracts";
+import { EnvironmentId, type Bot, type BotRoom } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { BotIcon, ChevronRightIcon, PlugIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, HashIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
@@ -28,6 +28,8 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { BotComposioConfigDialog } from "./BotComposioConfigDialog";
 import { BotCreateDialog } from "./BotCreateDialog";
 import { BotEditor } from "./BotEditor";
+import { BotRoomDialog } from "./BotRoomDialog";
+import { BotRoomView } from "./BotRoomView";
 import { BotAvatar, BotStatusLine } from "./BotStatusLine";
 import { sortBots } from "./bots.logic";
 import { useBotEnvironmentIds } from "./useBotEnvironmentIds";
@@ -35,6 +37,7 @@ import { useBotEnvironmentIds } from "./useBotEnvironmentIds";
 export interface BotsSearch {
   readonly env?: string;
   readonly bot?: string;
+  readonly room?: string;
 }
 
 export function BotsPage() {
@@ -70,25 +73,27 @@ export function BotsPage() {
     serverEnvironment.upsertBot.permissionAtom(environmentId ?? ("" as EnvironmentId)),
   );
   const [creating, setCreating] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [configuringComposio, setConfiguringComposio] = useState(false);
   const composioConfig = bots.data?.composio;
   const meetingConfig = bots.data?.meetingConfig;
+  const rooms = bots.data?.rooms ?? [];
   const selected =
     search.bot === undefined ? undefined : bots.data?.bots.find((bot) => bot.id === search.bot);
+  const selectedRoom =
+    search.room === undefined ? undefined : rooms.find((room) => room.id === search.room);
+  const isDetailView = search.bot !== undefined || search.room !== undefined;
   const pin = environmentId === null ? {} : { env: environmentId };
   const isEmptyList =
-    environmentId !== null &&
-    search.bot === undefined &&
-    bots.data !== null &&
-    bots.data.bots.length === 0;
+    environmentId !== null && !isDetailView && bots.data !== null && bots.data.bots.length === 0;
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
           <WorkspaceBreadcrumb ariaLabel={gt("Bots breadcrumb")} className="flex-1">
-            <WorkspaceBreadcrumbItem current={search.bot === undefined}>
-              {search.bot === undefined ? (
+            <WorkspaceBreadcrumbItem current={!isDetailView}>
+              {!isDetailView ? (
                 <h1 className="truncate">
                   <WorkspaceBreadcrumbText>
                     <T>Bots</T>
@@ -106,18 +111,24 @@ export function BotsPage() {
                 </Link>
               )}
             </WorkspaceBreadcrumbItem>
-            {search.bot === undefined ? null : (
+            {isDetailView ? (
               <>
                 <WorkspaceBreadcrumbSeparator>
                   <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
                 </WorkspaceBreadcrumbSeparator>
                 <WorkspaceBreadcrumbItem current>
                   <h1 className="truncate">
-                    <WorkspaceBreadcrumbText>{selected?.name ?? "…"}</WorkspaceBreadcrumbText>
+                    <WorkspaceBreadcrumbText>
+                      {search.room !== undefined
+                        ? selectedRoom
+                          ? `#${selectedRoom.name}`
+                          : "…"
+                        : (selected?.name ?? "…")}
+                    </WorkspaceBreadcrumbText>
                   </h1>
                 </WorkspaceBreadcrumbItem>
               </>
-            )}
+            ) : null}
           </WorkspaceBreadcrumb>
           {available.length > 1 && environmentId !== null ? (
             <Select
@@ -144,7 +155,7 @@ export function BotsPage() {
               </SelectPopup>
             </Select>
           ) : null}
-          {environmentId !== null && search.bot === undefined ? (
+          {environmentId !== null && !isDetailView ? (
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
@@ -159,10 +170,21 @@ export function BotsPage() {
                 ) : null}
               </Button>
               {!isEmptyList ? (
-                <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
-                  <PlusIcon />
-                  <T>New bot</T>
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!canCreate}
+                    onClick={() => setCreatingRoom(true)}
+                  >
+                    <HashIcon />
+                    <T>New room</T>
+                  </Button>
+                  <Button size="sm" disabled={!canCreate} onClick={() => setCreating(true)}>
+                    <PlusIcon />
+                    <T>New bot</T>
+                  </Button>
+                </>
               ) : null}
             </div>
           ) : null}
@@ -204,6 +226,26 @@ export function BotsPage() {
                 onDeleted={() => void navigate({ to: "/bots", search: pin, replace: true })}
               />
             )
+          ) : search.room !== undefined ? (
+            selectedRoom === undefined ? (
+              <BotsEmpty
+                title={<T>Room not found</T>}
+                description={<T>This room no longer exists.</T>}
+                action={
+                  <Button size="sm" variant="outline" render={<Link to="/bots" search={pin} />}>
+                    <T>Back to bots</T>
+                  </Button>
+                }
+              />
+            ) : (
+              <BotRoomView
+                key={selectedRoom.id}
+                environmentId={environmentId}
+                room={selectedRoom}
+                bots={bots.data.bots}
+                onDeleted={() => void navigate({ to: "/bots", search: pin, replace: true })}
+              />
+            )
           ) : bots.data.bots.length === 0 ? (
             <BotsEmpty
               title={<T>No bots yet</T>}
@@ -221,7 +263,13 @@ export function BotsPage() {
               }
             />
           ) : (
-            <BotList environmentId={environmentId} bots={sortBots(bots.data.bots)} />
+            <BotList
+              environmentId={environmentId}
+              bots={sortBots(bots.data.bots)}
+              rooms={rooms}
+              canCreate={canCreate}
+              onCreateRoom={() => setCreatingRoom(true)}
+            />
           )}
         </div>
       </div>
@@ -232,6 +280,17 @@ export function BotsPage() {
           onCreated={(bot) => {
             setCreating(false);
             void navigate({ to: "/bots", search: { env: environmentId, bot: bot.id } });
+          }}
+        />
+      ) : null}
+      {creatingRoom && environmentId !== null && bots.data !== null ? (
+        <BotRoomDialog
+          environmentId={environmentId}
+          bots={sortBots(bots.data.bots)}
+          onClose={() => setCreatingRoom(false)}
+          onSaved={(room) => {
+            setCreatingRoom(false);
+            void navigate({ to: "/bots", search: { env: environmentId, room: room.id } });
           }}
         />
       ) : null}
@@ -272,50 +331,126 @@ function BotsEmpty({
 function BotList({
   environmentId,
   bots,
+  rooms,
+  canCreate,
+  onCreateRoom,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bots: ReadonlyArray<Bot>;
+  readonly rooms: ReadonlyArray<BotRoom>;
+  readonly canCreate: boolean;
+  readonly onCreateRoom: () => void;
 }) {
+  const botById = new Map(bots.map((bot) => [bot.id, bot]));
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 pt-6 pb-12 sm:px-6">
-      <ul className="flex flex-col gap-0.5">
-        {bots.map((bot) => (
-          <li key={bot.id}>
-            <Link
-              to="/bots"
-              search={{ env: environmentId, bot: bot.id }}
-              className="-mx-2.5 flex items-center gap-3.5 rounded-lg px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <BotAvatar
-                name={bot.name}
-                avatar={bot.avatar}
-                seed={bot.id}
-                paused={!bot.enabled}
-                className="size-8 rounded-md"
-              />
-              <span className="min-w-0 flex-1">
-                <span
-                  className={cn(
-                    "block truncate text-sm leading-snug font-medium",
-                    !bot.enabled && "text-muted-foreground",
-                  )}
-                >
-                  {bot.name}
-                </span>
-                {bot.persona ? (
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {bot.persona}
+    <div className="mx-auto w-full max-w-3xl space-y-8 px-5 pt-6 pb-12 sm:px-6">
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <T>Rooms</T>
+          </h2>
+          {rooms.length === 0 && canCreate ? (
+            <Button size="xs" variant="ghost-muted" onClick={onCreateRoom}>
+              <PlusIcon />
+              <T>New room</T>
+            </Button>
+          ) : null}
+        </div>
+        {rooms.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            <T>
+              Create a room to put multiple bots together so they can talk, coordinate, and reply in
+              one shared channel.
+            </T>
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-0.5">
+            {rooms.map((room) => {
+              const members = room.memberBotIds
+                .map((id) => botById.get(id))
+                .filter((bot): bot is Bot => bot !== undefined);
+              return (
+                <li key={room.id}>
+                  <Link
+                    to="/bots"
+                    search={{ env: environmentId, room: room.id }}
+                    className="-mx-2.5 flex items-center gap-3.5 rounded-lg px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-foreground">
+                      <HashIcon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm leading-snug font-medium">
+                        {room.name}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        {room.lastMessagePreview ?? room.topic ?? ""}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {members.slice(0, 4).map((member) => (
+                        <BotAvatar
+                          key={member.id}
+                          name={member.name}
+                          avatar={member.avatar}
+                          seed={member.id}
+                          paused={!member.enabled}
+                          className="size-6 rounded-full ring-2 ring-background"
+                        />
+                      ))}
+                    </span>
+                    <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <T>Bots</T>
+        </h2>
+        <ul className="flex flex-col gap-0.5">
+          {bots.map((bot) => (
+            <li key={bot.id}>
+              <Link
+                to="/bots"
+                search={{ env: environmentId, bot: bot.id }}
+                className="-mx-2.5 flex items-center gap-3.5 rounded-lg px-2.5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <BotAvatar
+                  name={bot.name}
+                  avatar={bot.avatar}
+                  seed={bot.id}
+                  paused={!bot.enabled}
+                  className="size-8 rounded-md"
+                />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      "block truncate text-sm leading-snug font-medium",
+                      !bot.enabled && "text-muted-foreground",
+                    )}
+                  >
+                    {bot.name}
                   </span>
-                ) : null}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                <BotStatusLine bot={bot} environmentId={environmentId} />
-              </span>
-              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
-            </Link>
-          </li>
-        ))}
-      </ul>
+                  {bot.persona ? (
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {bot.persona}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  <BotStatusLine bot={bot} environmentId={environmentId} />
+                </span>
+                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

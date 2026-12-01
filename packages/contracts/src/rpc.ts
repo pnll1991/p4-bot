@@ -480,6 +480,8 @@ import {
   BotDeleteDocInput,
   BotDeleteInput,
   BotDeleteResult,
+  BotDeleteRoomInput,
+  BotDeleteRoomResult,
   BotDeleteSkillInput,
   BotDisconnectComposioAppInput,
   BotDisconnectComposioAppResult,
@@ -488,6 +490,8 @@ import {
   BotFetchSkillSourceResult,
   BotGetDocInput,
   BotGetDocResult,
+  BotGetRoomMessagesInput,
+  BotGetRoomMessagesResult,
   BotGetSkillInput,
   BotGetSkillResult,
   BotJoinMeetingInput,
@@ -500,6 +504,9 @@ import {
   BotListResult,
   BotMeetingConfig,
   BotMutationResult,
+  BotPostRoomMessageInput,
+  BotPostRoomMessageResult,
+  BotRoomMutationResult,
   BotSetComposioConfigInput,
   BotSetEnabledInput,
   BotSetMeetingChannelInput,
@@ -517,6 +524,7 @@ import {
   BotTestTelegramChannelResult,
   BotUpsertDocInput,
   BotUpsertInput,
+  BotUpsertRoomInput,
   BotUpsertSkillInput,
   BotWakeInput,
   BotWakeResult,
@@ -755,6 +763,10 @@ export const WS_METHODS = {
   botsGetDoc: "bots.getDoc",
   botsUpsertDoc: "bots.upsertDoc",
   botsDeleteDoc: "bots.deleteDoc",
+  botsUpsertRoom: "bots.upsertRoom",
+  botsDeleteRoom: "bots.deleteRoom",
+  botsGetRoomMessages: "bots.getRoomMessages",
+  botsPostRoomMessage: "bots.postRoomMessage",
   botsSetMeetingConfig: "bots.setMeetingConfig",
   botsTestMeetingConfig: "bots.testMeetingConfig",
   botsSetMeetingChannel: "bots.setMeetingChannel",
@@ -2726,6 +2738,30 @@ const WsBotsDeleteDocRpc = Rpc.make(WS_METHODS.botsDeleteDoc, {
   error: Schema.Union([BotError, EnvironmentAuthorizationError]),
 });
 
+const WsBotsUpsertRoomRpc = Rpc.make(WS_METHODS.botsUpsertRoom, {
+  payload: BotUpsertRoomInput,
+  success: BotRoomMutationResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteRoomRpc = Rpc.make(WS_METHODS.botsDeleteRoom, {
+  payload: BotDeleteRoomInput,
+  success: BotDeleteRoomResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsGetRoomMessagesRpc = Rpc.make(WS_METHODS.botsGetRoomMessages, {
+  payload: BotGetRoomMessagesInput,
+  success: BotGetRoomMessagesResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsPostRoomMessageRpc = Rpc.make(WS_METHODS.botsPostRoomMessage, {
+  payload: BotPostRoomMessageInput,
+  success: BotPostRoomMessageResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsBotsSetMeetingConfigRpc = Rpc.make(WS_METHODS.botsSetMeetingConfig, {
   payload: BotSetMeetingConfigInput,
   success: BotMeetingConfig,
@@ -2970,6 +3006,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsGetDocRpc,
   WsBotsUpsertDocRpc,
   WsBotsDeleteDocRpc,
+  WsBotsUpsertRoomRpc,
+  WsBotsDeleteRoomRpc,
+  WsBotsGetRoomMessagesRpc,
+  WsBotsPostRoomMessageRpc,
   WsBotsSetMeetingConfigRpc,
   WsBotsTestMeetingConfigRpc,
   WsBotsSetMeetingChannelRpc,

@@ -398,7 +398,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 11 }]);
+    assert.deepEqual(versions, [{ version: 12 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -758,6 +758,61 @@ it.effect("persists custom raster image data URLs as bot avatars and rejects SVG
       assert.equal(created.avatar, pngDataUrl);
       const reloaded = yield* bots.find(created.id);
       assert.equal(reloaded?.avatar, pngDataUrl);
+    }).pipe(Effect.provide(harness.layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("lets bots update their own avatar, message sibling bots, and collaborate in rooms", () =>
+  Effect.gen(function* () {
+    const harness = yield* makeHarness();
+    yield* Effect.gen(function* () {
+      const bots = yield* BotService.BotService;
+      const alpha = (yield* bots.upsert(botInput({ name: "Alpha" }))).bot;
+      const beta = (yield* bots.upsert(botInput({ name: "Beta" }))).bot;
+
+      const wokeAlpha = yield* bots.wake({ id: alpha.id, prompt: "hi" });
+      const updatedAvatar = yield* bots.updateAvatar({
+        threadId: wokeAlpha.threadId,
+        avatar: "fox",
+      });
+      assert.equal(updatedAvatar?.avatar, "fox");
+
+      const dm = yield* bots.messageBotForThread({
+        fromThreadId: wokeAlpha.threadId,
+        targetBot: "Beta",
+        message: "Can you review the release notes?",
+      });
+      assert.equal(dm.targetBotId, beta.id);
+
+      const { room } = yield* bots.upsertRoom({
+        name: "launch",
+        topic: "Coordinate launch",
+        memberBotIds: [alpha.id, beta.id],
+      });
+      const listed = yield* bots.list();
+      assert.equal(listed.rooms?.length, 1);
+      assert.equal(listed.rooms![0]!.name, "launch");
+
+      const ownerPost = yield* bots.postRoomMessage({
+        roomId: room.id,
+        body: "@Alpha please kick off the checklist",
+      });
+      assert.deepEqual(ownerPost.wokenBotIds, [alpha.id]);
+
+      const botPost = yield* bots.postRoomForThread({
+        threadId: wokeAlpha.threadId,
+        room: "launch",
+        content: "Checklist ready — @Beta your turn to verify.",
+      });
+      assert.deepEqual(botPost.wokenBotIds, [beta.id]);
+
+      const history = yield* bots.getRoomMessages({ roomId: room.id });
+      assert.equal(history.messages.length, 2);
+      assert.equal(history.messages[1]!.senderKind, "bot");
+
+      yield* bots.deleteRoom({ roomId: room.id });
+      const afterDelete = yield* bots.list();
+      assert.isUndefined(afterDelete.rooms);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
