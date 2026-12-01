@@ -398,7 +398,7 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 12 }]);
+    assert.deepEqual(versions, [{ version: 13 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -815,4 +815,68 @@ it.effect("lets bots update their own avatar, message sibling bots, and collabor
       assert.isUndefined(afterDelete.rooms);
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect(
+  "enforces a single Chief Orchestrator, delegates approvals, and lets bots create and hand off new bots",
+  () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* Effect.gen(function* () {
+        const bots = yield* BotService.BotService;
+        const boss = (yield* bots.upsert(
+          botInput({
+            name: "Chief",
+            isOrchestrator: true,
+            orchestratorAutoApprove: true,
+          }),
+        )).bot;
+        assert.isTrue(boss.isOrchestrator);
+        assert.isTrue(boss.orchestratorAutoApprove);
+
+        const wokeBoss = yield* bots.wake({ id: boss.id, prompt: "Ready" });
+        const created = yield* bots.createBotForThread({
+          fromThreadId: wokeBoss.threadId,
+          name: "Researcher",
+          persona: "Researches competitors.",
+          avatar: "owl",
+          initialPrompt: "Audit top 3 competitors.",
+        });
+        assert.equal(created.bot.name, "Researcher");
+        assert.equal(created.bot.avatar, "owl");
+        assert.isNotNull(created.threadId);
+
+        // Subordinate requests approval -> auto-approved immediately under Chief Orchestrator.
+        const autoApproval = yield* bots.requestApprovalForThread({
+          fromThreadId: created.threadId!,
+          summary: "Send outreach draft",
+        });
+        assert.isTrue(autoApproval.approved);
+        assert.isTrue(autoApproval.autoApproved);
+        assert.equal(autoApproval.orchestratorBotId, boss.id);
+
+        // Promoting another bot demotes the previous orchestrator.
+        const promoted = (yield* bots.upsert(
+          botInput({
+            id: created.bot.id,
+            name: created.bot.name,
+            persona: created.bot.persona,
+            isOrchestrator: true,
+            orchestratorAutoApprove: false,
+          }),
+        )).bot;
+        assert.isTrue(promoted.isOrchestrator);
+        const demotedBoss = yield* bots.find(boss.id);
+        assert.isUndefined(demotedBoss?.isOrchestrator);
+
+        // With auto-approve off on the new orchestrator, approval escalates instead of auto-approving.
+        const escalated = yield* bots.requestApprovalForThread({
+          fromThreadId: wokeBoss.threadId,
+          summary: "Deploy to prod",
+        });
+        assert.isFalse(escalated.approved);
+        assert.equal(escalated.status, "escalated");
+        assert.equal(escalated.orchestratorBotId, promoted.id);
+      }).pipe(Effect.provide(harness.layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

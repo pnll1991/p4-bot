@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 12;
+const BOT_SCHEMA_VERSION = 13;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -24,6 +24,8 @@ export const ensureBotSchema = Effect.gen(function* () {
       runtime_mode TEXT NOT NULL,
       interaction_mode TEXT NOT NULL,
       enabled INTEGER NOT NULL,
+      is_orchestrator INTEGER NOT NULL DEFAULT 0,
+      orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       last_woke_at TEXT
@@ -202,6 +204,8 @@ export const ensureBotSchema = Effect.gen(function* () {
             runtime_mode TEXT NOT NULL,
             interaction_mode TEXT NOT NULL,
             enabled INTEGER NOT NULL,
+            is_orchestrator INTEGER NOT NULL DEFAULT 0,
+            orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             last_woke_at TEXT
@@ -234,6 +238,12 @@ export const ensureBotSchema = Effect.gen(function* () {
     }
     if (!columns.some((column) => column.name === "composio_toolkits_json")) {
       yield* sql`ALTER TABLE bots ADD COLUMN composio_toolkits_json TEXT`;
+    }
+    if (!columns.some((column) => column.name === "is_orchestrator")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN is_orchestrator INTEGER NOT NULL DEFAULT 0`;
+    }
+    if (!columns.some((column) => column.name === "orchestrator_auto_approve")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0`;
     }
   }
   const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;

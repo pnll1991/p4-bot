@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId, type Bot, type BotRoom } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { BotIcon, ChevronRightIcon, HashIcon, PlugIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, CrownIcon, HashIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
@@ -14,6 +14,7 @@ import {
 } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -428,13 +429,21 @@ function BotList({
                   className="size-8 rounded-md"
                 />
                 <span className="min-w-0 flex-1">
-                  <span
-                    className={cn(
-                      "block truncate text-sm leading-snug font-medium",
-                      !bot.enabled && "text-muted-foreground",
-                    )}
-                  >
-                    {bot.name}
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "truncate text-sm leading-snug font-medium",
+                        !bot.enabled && "text-muted-foreground",
+                      )}
+                    >
+                      {bot.name}
+                    </span>
+                    {bot.isOrchestrator ? (
+                      <Badge variant="secondary" size="sm">
+                        <CrownIcon className="size-3" />
+                        <T>Orchestrator</T>
+                      </Badge>
+                    ) : null}
                   </span>
                   {bot.persona ? (
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
