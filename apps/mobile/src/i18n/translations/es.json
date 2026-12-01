@@ -1924,6 +1924,7 @@
   "00c6bb631509e644": "Aquí el bot guarda su propia memoria.",
   "7f15dd3afd2bd8fc": "Modelo",
   "fc2536bd6051c997": "Avatar",
+  "b5702d0b64866b08": "Personalizada",
   "da83130bd2d71431": "Activado",
   "06b5267d6cf92ec5": "Bot activado",
   "af67da4fc132c0ec": "Desencadenantes",
@@ -5913,6 +5914,5 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "b5702d0b64866b08": "Personalizada"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

@@ -1924,6 +1924,7 @@
   "00c6bb631509e644": "Le bot garde ici sa propre mémoire.",
   "7f15dd3afd2bd8fc": "Modèle",
   "fc2536bd6051c997": "Avatar",
+  "b5702d0b64866b08": "Personnalisée",
   "da83130bd2d71431": "Activé",
   "06b5267d6cf92ec5": "Bot activé",
   "af67da4fc132c0ec": "Déclencheurs",
@@ -5913,6 +5914,5 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "b5702d0b64866b08": "Personnalisée"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

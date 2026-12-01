@@ -1924,6 +1924,7 @@
   "00c6bb631509e644": "Hier führt der Bot sein eigenes Gedächtnis.",
   "7f15dd3afd2bd8fc": "Modell",
   "fc2536bd6051c997": "Avatar",
+  "b5702d0b64866b08": "Benutzerdefiniert",
   "da83130bd2d71431": "Aktiviert",
   "06b5267d6cf92ec5": "Bot aktiviert",
   "af67da4fc132c0ec": "Auslöser",
@@ -5919,6 +5920,5 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "b5702d0b64866b08": "Benutzerdefiniert"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }

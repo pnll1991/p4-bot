@@ -1924,6 +1924,7 @@
   "00c6bb631509e644": "O bot guarda aqui a própria memória.",
   "7f15dd3afd2bd8fc": "Modelo",
   "fc2536bd6051c997": "Avatar",
+  "b5702d0b64866b08": "Personalizada",
   "da83130bd2d71431": "Ativado",
   "06b5267d6cf92ec5": "Bot ativado",
   "af67da4fc132c0ec": "Gatilhos",
@@ -5913,6 +5914,5 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "b5702d0b64866b08": "Personalizada"
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
 }
