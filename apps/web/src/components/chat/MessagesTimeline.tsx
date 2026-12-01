@@ -76,7 +76,13 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
-import { isBotSilentNoActionMessage, parseBotWakeMessage } from "../bots/bots.logic";
+import {
+  extractBotCoordinationPeer,
+  isBotSilentNoActionMessage,
+  isDirectOwnerBotWake,
+  isInternalBotCoordinationWake,
+  parseBotWakeMessage,
+} from "../bots/bots.logic";
 import { useBotChatViewStore } from "../bots/botChatViewStore";
 import { useBotForThread } from "../bots/useBotEnvironmentIds";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
@@ -111,6 +117,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
+  type BotCoordGroupInfo,
   type TimelineRowSharedState,
   type TimelineRowActivityState,
   TimelineRowCtx,
@@ -725,10 +732,25 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const visibleRawRows = (() => {
-    if (!botCleanChat || findActive) return rawRows;
+  const [expandedBotCoordGroups, setExpandedBotCoordGroups] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const onToggleBotCoordGroup = (groupId: string) => {
+    setExpandedBotCoordGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  };
+
+  const { visibleRawRows, botCoordGroups } = (() => {
+    const groups = new Map<string, BotCoordGroupInfo>();
+    if (!botCleanChat || findActive) {
+      return { visibleRawRows: rawRows, botCoordGroups: groups };
+    }
     const silentMessageIds = new Set<string>();
-    const silentProactiveWakeIndices = new Set<number>();
+    const silentInternalWakeIndices = new Set<number>();
     for (let index = 0; index < rawRows.length; index += 1) {
       const row = rawRows[index]!;
       if (
@@ -743,8 +765,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
             const wake = candidate.message.text.startsWith("You are ")
               ? parseBotWakeMessage(candidate.message.text)
               : null;
-            if (wake?.reason === "proactive check-in") {
-              silentProactiveWakeIndices.add(prev);
+            if (wake !== null && !isDirectOwnerBotWake(wake)) {
+              silentInternalWakeIndices.add(prev);
             }
             break;
           }
@@ -752,8 +774,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
         }
       }
     }
-    return rawRows.filter((row, index) => {
-      if (silentProactiveWakeIndices.has(index)) return false;
+    const baseRows = rawRows.filter((row, index) => {
+      if (silentInternalWakeIndices.has(index)) return false;
       if (
         (row.kind === "message" || row.kind === "assistant-meta") &&
         silentMessageIds.has(row.message.id)
@@ -770,6 +792,91 @@ const ConversationTimeline = memo(function ConversationTimeline({
       }
       return true;
     });
+
+    // Collapse consecutive completed internal bot-coordination turns (bot DMs / room pings) into
+    // a single expandable summary bar so sibling chatter doesn't flood the owner's chat.
+    const collapsedRows: Array<TimelineRow> = [];
+    let cursor = 0;
+    while (cursor < baseRows.length) {
+      const row = baseRows[cursor]!;
+      const wake =
+        row.kind === "message" &&
+        row.message.role === "user" &&
+        row.message.text.startsWith("You are ")
+          ? parseBotWakeMessage(row.message.text)
+          : null;
+      if (wake === null || !isInternalBotCoordinationWake(wake)) {
+        collapsedRows.push(row);
+        cursor += 1;
+        continue;
+      }
+
+      const start = cursor;
+      let end = cursor;
+      let count = 0;
+      const peers: Array<string> = [];
+      const seenPeers = new Set<string>();
+      let latestPreview: string | null = null;
+      let hasStreamingReply = false;
+
+      while (end < baseRows.length) {
+        const current = baseRows[end]!;
+        if (current.kind === "message" && current.message.role === "user") {
+          const currentWake = current.message.text.startsWith("You are ")
+            ? parseBotWakeMessage(current.message.text)
+            : null;
+          if (currentWake === null || !isInternalBotCoordinationWake(currentWake)) {
+            break;
+          }
+          count += 1;
+          const peer = extractBotCoordinationPeer(currentWake);
+          if (!seenPeers.has(peer)) {
+            seenPeers.add(peer);
+            peers.push(peer);
+          }
+          end += 1;
+          continue;
+        }
+        if (current.kind === "message" && current.message.role === "assistant") {
+          if (current.message.streaming) {
+            hasStreamingReply = true;
+          }
+          const singleLine = current.message.text.replace(/\s+/g, " ").trim();
+          if (singleLine.length > 0) {
+            latestPreview = singleLine.length > 100 ? `${singleLine.slice(0, 99)}…` : singleLine;
+          }
+          end += 1;
+          continue;
+        }
+        if (current.kind === "assistant-meta" || current.kind === "working") {
+          end += 1;
+          continue;
+        }
+        break;
+      }
+
+      const firstWakeRow = baseRows[start]!;
+      const groupId = firstWakeRow.kind === "message" ? firstWakeRow.message.id : firstWakeRow.id;
+      const expanded = hasStreamingReply || expandedBotCoordGroups.has(groupId);
+      groups.set(groupId, {
+        groupId,
+        count,
+        peers,
+        latestPreview,
+        expanded,
+      });
+
+      if (expanded) {
+        for (let i = start; i < end; i += 1) {
+          collapsedRows.push(baseRows[i]!);
+        }
+      } else {
+        collapsedRows.push(firstWakeRow);
+      }
+      cursor = end;
+    }
+
+    return { visibleRawRows: collapsedRows, botCoordGroups: groups };
   })();
   const rows = useStableRows(visibleRawRows, listIdentityKey);
   const matchedApprovalRequestIds = new Set<string>();
@@ -1159,6 +1266,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onForkFromRun: botCleanChat ? undefined : onForkFromRun,
     bot: botForThread,
     botCleanChat,
+    botCoordGroups,
+    onToggleBotCoordGroup,
     onToggleTurnFold,
     onToggleAttemptFold,
     onToggleWorkGroup,

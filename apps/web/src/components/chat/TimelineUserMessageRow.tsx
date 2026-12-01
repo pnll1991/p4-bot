@@ -39,6 +39,7 @@ import {
   BotIcon,
   CalendarClockIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   DownloadIcon,
   EyeIcon,
   type LucideIcon,
@@ -51,7 +52,9 @@ import {
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import {
+  extractBotCoordinationPeer,
   isDirectOwnerBotWake,
+  isInternalBotCoordinationWake,
   parseBotWakeMessage,
   type ParsedBotWakeMessage,
 } from "../bots/bots.logic";
@@ -407,6 +410,86 @@ function BotWakeMessageRow({
             </div>
           </div>
           <UserMessageProjectedStatus row={row} />
+        </div>
+      );
+    }
+
+    const coordGroup = ctx.botCoordGroups?.get(row.message.id);
+    if (coordGroup !== undefined) {
+      const visiblePeers = coordGroup.peers.slice(0, 3).join(", ");
+      const extraPeers = coordGroup.peers.length > 3 ? ` +${coordGroup.peers.length - 3}` : "";
+      const peersSummary = `${visiblePeers}${extraPeers}`;
+      return (
+        <div className="space-y-1.5 py-0.5" data-user-message-attribution="t3code">
+          <div className="flex justify-start">
+            <button
+              type="button"
+              onClick={() => ctx.onToggleBotCoordGroup?.(coordGroup.groupId)}
+              className="group inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left text-2xs text-muted-foreground/80 transition-colors hover:bg-muted/55 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              data-thread-find-text="true"
+            >
+              <ChevronRightIcon
+                aria-hidden="true"
+                className={cn(
+                  "size-3 shrink-0 opacity-70 transition-transform",
+                  coordGroup.expanded && "rotate-90",
+                )}
+              />
+              <BotIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
+              <span className="shrink-0 font-medium">
+                {coordGroup.count === 1
+                  ? gt("Bot update · {peers}", { peers: peersSummary })
+                  : gt("Bot coordination ({count}) · {peers}", {
+                      count: coordGroup.count,
+                      peers: peersSummary,
+                    })}
+              </span>
+              {!coordGroup.expanded && coordGroup.latestPreview ? (
+                <span className="min-w-0 truncate text-muted-foreground/65">
+                  {`: ${coordGroup.latestPreview}`}
+                </span>
+              ) : null}
+            </button>
+          </div>
+          {coordGroup.expanded ? (
+            <div className="ps-4">
+              <button
+                type="button"
+                onClick={() => setExpanded((open) => !open)}
+                className="inline-flex max-w-[90%] cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground/75 transition-colors hover:bg-muted/50 hover:text-foreground"
+              >
+                <span className="truncate">{extractBotCoordinationPeer(wake)}</span>
+                <span className="opacity-60">· {wake.reason}</span>
+              </button>
+              {expanded ? (
+                <div className="mt-1 rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+                  <div className="whitespace-pre-wrap break-words">{wake.prompt}</div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    if (isInternalBotCoordinationWake(wake)) {
+      return (
+        <div className="ps-4 py-0.5" data-user-message-attribution="t3code">
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            className="inline-flex max-w-[90%] cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground/75 transition-colors hover:bg-muted/50 hover:text-foreground"
+            data-thread-find-text="true"
+          >
+            <BotIcon aria-hidden="true" className="size-3 shrink-0 opacity-65" />
+            <span className="truncate font-medium">{extractBotCoordinationPeer(wake)}</span>
+            <span className="truncate opacity-65">· {wake.reason}</span>
+          </button>
+          {expanded ? (
+            <div className="mt-1 rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+              <div className="whitespace-pre-wrap break-words">{wake.prompt}</div>
+            </div>
+          ) : null}
         </div>
       );
     }

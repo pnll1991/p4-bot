@@ -102,6 +102,25 @@ export function isDirectOwnerBotWake(wake: ParsedBotWakeMessage): boolean {
   return wake.reason === "its owner" || wake.reason.startsWith("Telegram message");
 }
 
+const BOT_COORD_REASON_RE =
+  /^(?:message from bot|handoff from bot|approval request from bot)\s+"([^"]+)"$/i;
+const BOT_ROOM_REASON_RE = /^Room #([^\s(]+)/i;
+
+/** Internal wakes triggered by sibling bots or bot rooms rather than the owner directly. */
+export function isInternalBotCoordinationWake(wake: ParsedBotWakeMessage): boolean {
+  if (wake.isKickoff || isDirectOwnerBotWake(wake)) return false;
+  return BOT_COORD_REASON_RE.test(wake.reason) || BOT_ROOM_REASON_RE.test(wake.reason);
+}
+
+/** Short human label for who initiated an internal coordination wake (e.g. "Genius" or "#launch"). */
+export function extractBotCoordinationPeer(wake: ParsedBotWakeMessage): string {
+  const botMatch = BOT_COORD_REASON_RE.exec(wake.reason);
+  if (botMatch?.[1]) return botMatch[1];
+  const roomMatch = BOT_ROOM_REASON_RE.exec(wake.reason);
+  if (roomMatch?.[1]) return `#${roomMatch[1]}`;
+  return wake.reason;
+}
+
 const BOT_SILENT_NO_ACTION_SENTINEL = "[[NO_ACTION]]";
 
 /** Proactive check-in replies that intentionally stayed silent so the owner is not disturbed. */

@@ -1847,6 +1847,7 @@ export const layer = Layer.effect(
         body,
         "",
         `If "${sender.name}" needs a reply back, call t3_bot(action: "message_bot", targetBot: "${sender.name}", message: "...") once with your answer. Avoid back-and-forth chatter when the task is complete.`,
+        `Noise control: if this is only an intermediate progress update while waiting on other bots, update your notes quietly and reply with exactly [[NO_ACTION]] so you don't clutter the owner's chat. Only send a visible reply to the owner when the whole task finishes, something is blocked, or the owner actually needs to know.`,
       ].join("\n");
       const { threadId } = yield* wakeBotInternal(
         target.id,
