@@ -11,6 +11,7 @@ import {
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
+  resolveComposerFollowUpBehavior,
 } from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");
@@ -164,5 +165,51 @@ describe("approvalRedirectNotice", () => {
   it("stays quiet when the decline failed or the user left the thread", () => {
     expect(approvalRedirectNotice({ ...settled, declined: false })).toBeNull();
     expect(approvalRedirectNotice(settled)).toBeNull();
+  });
+});
+
+describe("resolveComposerFollowUpBehavior", () => {
+  it("always steers in bot home threads even when settings prefer queue", () => {
+    expect(
+      resolveComposerFollowUpBehavior({
+        isBotThread: true,
+        hasShownPendingApproval: false,
+        configuredFollowUpBehavior: "queue",
+      }),
+    ).toBe("steer");
+    expect(
+      resolveComposerFollowUpBehavior({
+        isBotThread: true,
+        hasShownPendingApproval: false,
+        configuredFollowUpBehavior: "steer",
+      }),
+    ).toBe("steer");
+  });
+
+  it("respects configured followUpBehavior in normal project threads", () => {
+    expect(
+      resolveComposerFollowUpBehavior({
+        isBotThread: false,
+        hasShownPendingApproval: false,
+        configuredFollowUpBehavior: "queue",
+      }),
+    ).toBe("queue");
+    expect(
+      resolveComposerFollowUpBehavior({
+        isBotThread: false,
+        hasShownPendingApproval: false,
+        configuredFollowUpBehavior: "steer",
+      }),
+    ).toBe("steer");
+  });
+
+  it("still steers in project threads when a pending approval is shown", () => {
+    expect(
+      resolveComposerFollowUpBehavior({
+        isBotThread: false,
+        hasShownPendingApproval: true,
+        configuredFollowUpBehavior: "queue",
+      }),
+    ).toBe("steer");
   });
 });

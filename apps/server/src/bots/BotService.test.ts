@@ -133,7 +133,7 @@ it.effect("renders who the bot is, its notes and what woke it ahead of the promp
   }),
 );
 
-it.effect("the first wake launches the home thread in Scratch, later wakes queue into it", () =>
+it.effect("the first wake launches the home thread in Scratch, later wakes steer into it", () =>
   Effect.gen(function* () {
     const harness = yield* makeHarness();
     yield* Effect.gen(function* () {
@@ -157,7 +157,7 @@ it.effect("the first wake launches the home thread in Scratch, later wakes queue
       const [send] = yield* Ref.get(harness.sends);
       assert.equal(send?.threadId, first.threadId);
       assert.equal(send?.projectId, scratchProjectId);
-      assert.equal(send?.mode, "queue");
+      assert.equal(send?.mode, "auto");
       assert.equal(send?.commandId, "command:two");
       assert.include(send?.text, 'Woken by: schedule "two".');
     }).pipe(Effect.provide(harness.layer));
@@ -227,6 +227,7 @@ it.effect("opening the chat introduces a new bot once and leaves an existing thr
       assert.lengthOf(yield* Ref.get(harness.sends), 0);
       yield* bots.wake({ id: bot.id, prompt: "Status?" });
       const [send] = yield* Ref.get(harness.sends);
+      assert.equal(send?.mode, "auto");
       assert.include(send?.text, "Status?");
     }).pipe(Effect.provide(harness.layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
@@ -805,6 +806,10 @@ it.effect("lets bots update their own avatar, message sibling bots, and collabor
         content: "Checklist ready — @Beta your turn to verify.",
       });
       assert.deepEqual(botPost.wokenBotIds, [beta.id]);
+
+      const sends = yield* Ref.get(harness.sends);
+      assert.lengthOf(sends, 2);
+      assert.isTrue(sends.every((send) => send.mode === "auto"));
 
       const history = yield* bots.getRoomMessages({ roomId: room.id });
       assert.equal(history.messages.length, 2);

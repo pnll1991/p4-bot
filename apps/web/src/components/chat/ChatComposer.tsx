@@ -259,6 +259,8 @@ import { importComposerThreadAttachment } from "./composerThreadImport";
 import { observeResize } from "~/lib/observeResize";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
+import { useBotForThread } from "../bots/useBotEnvironmentIds";
+import { resolveComposerFollowUpBehavior } from "./composerSend.logic";
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
 import { BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
@@ -1306,13 +1308,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const isComposerApprovalState = activePendingApproval !== null;
-  // A send declines the approvals shown here to redirect the agent, so it steers the waiting
-  // turn instead of queueing behind it. Approvals the typing guard holds stay unseen and pending.
-  const followUpBehavior = pendingApprovals.some(
-    (approval) => !heldRequestIds.has(approval.requestId),
-  )
-    ? "steer"
-    : settings.followUpBehavior;
+  const botForThread = useBotForThread(environmentId, activeThreadId);
+  // Bot home threads always steer; a send over visible approvals also redirects the waiting turn.
+  const followUpBehavior = resolveComposerFollowUpBehavior({
+    isBotThread: botForThread !== null,
+    hasShownPendingApproval: pendingApprovals.some(
+      (approval) => !heldRequestIds.has(approval.requestId),
+    ),
+    configuredFollowUpBehavior: settings.followUpBehavior,
+  });
   const composerSuggestionsVisible = composerMenuOpen;
   const composerSuggestionListVisible = composerSuggestionsVisible && composerMenuItems.length > 0;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
