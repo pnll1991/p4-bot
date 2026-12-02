@@ -27,16 +27,16 @@ export function botStatusLabel(
 ): string {
   switch (status.kind) {
     case "paused":
-      return resolve(msg("Paused", { $context: "bot status, it does not wake" }));
+      return resolve(msg({ context: "bot status, it does not wake" })`Paused`);
     case "working":
-      return resolve(msg("Working", { $context: "bot status, its chat has a turn running" }));
+      return resolve(msg({ context: "bot status, its chat has a turn running" })`Working`);
     case "never":
-      return resolve(msg("Never woken"));
+      return resolve(msg`Never woken`);
     case "woke": {
       const relative = formatRelativeTime(status.at, nowMs, resolve);
       return relative === null
-        ? resolve(msg("Never woken"))
-        : resolve(msg("Woke {time}", { time: relative.label }));
+        ? resolve(msg`Never woken`)
+        : resolve(msg`Woke ${{ time: relative.label }}`);
     }
   }
 }

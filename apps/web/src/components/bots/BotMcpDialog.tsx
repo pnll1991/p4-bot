@@ -218,9 +218,7 @@ export function BotMcpDialog({
     >
       <DialogPopup className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>
-            {server === null ? gt("Add integration") : gt("Edit integration")}
-          </DialogTitle>
+          <DialogTitle>{server === null ? gt`Add integration` : gt`Edit integration`}</DialogTitle>
           <DialogDescription>
             <T>
               Connect Composio or any Streamable HTTP MCP server so this bot can use external apps
@@ -235,7 +233,7 @@ export function BotMcpDialog({
                 <T>Type</T>
               </span>
               <ToggleGroup
-                aria-label={gt("Integration type")}
+                aria-label={gt`Integration type`}
                 value={[kind]}
                 onValueChange={(values) => {
                   const next = values[0] as BotMcpServerKind | undefined;
@@ -279,18 +277,18 @@ export function BotMcpDialog({
               </div>
             ) : null}
 
-            <BotField label={gt("Name")} htmlFor="bot-mcp-name">
+            <BotField label={gt`Name`} htmlFor="bot-mcp-name">
               <Input
                 id="bot-mcp-name"
                 autoFocus
                 maxLength={64}
-                placeholder={kind === "composio" ? gt("Composio") : gt("e.g. Linear MCP")}
+                placeholder={kind === "composio" ? gt`Composio` : gt`e.g. Linear MCP`}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
             </BotField>
 
-            <BotField label={gt("MCP URL")} htmlFor="bot-mcp-url">
+            <BotField label={gt`MCP URL`} htmlFor="bot-mcp-url">
               <Input
                 id="bot-mcp-url"
                 maxLength={1024}
@@ -331,18 +329,18 @@ export function BotMcpDialog({
             </BotField>
 
             <div className="grid gap-4 sm:grid-cols-[minmax(9rem,11rem)_1fr]">
-              <BotField label={gt("Auth header")} htmlFor="bot-mcp-header">
+              <BotField label={gt`Auth header`} htmlFor="bot-mcp-header">
                 <Input
                   id="bot-mcp-header"
                   maxLength={64}
                   // oxlint-disable-next-line t3code/no-untranslated-copy -- HTTP header name
-                  placeholder={kind === "composio" ? gt("Auto") : "Authorization"}
+                  placeholder={kind === "composio" ? gt`Auto` : "Authorization"}
                   value={authHeaderName}
                   onChange={(event) => setAuthHeaderName(event.target.value)}
                 />
               </BotField>
               <BotField
-                label={kind === "composio" ? gt("API key") : gt("Token or API key")}
+                label={kind === "composio" ? gt`API key` : gt`Token or API key`}
                 htmlFor="bot-mcp-token"
               >
                 <Input
@@ -352,11 +350,11 @@ export function BotMcpDialog({
                   maxLength={4096}
                   placeholder={
                     server?.hasAuthToken && !clearToken
-                      ? gt("Saved. Leave blank to keep.")
+                      ? gt`Saved. Leave blank to keep.`
                       : kind === "composio"
                         ? // oxlint-disable-next-line t3code/no-untranslated-copy -- key prefix example
                           "ck_... / ak_..."
-                        : gt("Optional")
+                        : gt`Optional`
                   }
                   value={authToken}
                   onChange={(event) => {
@@ -391,11 +389,8 @@ export function BotMcpDialog({
                     <CheckIcon className="size-3.5 shrink-0 text-success" />
                     <span>
                       {testResult.sample.length > 0
-                        ? gt("Connected · {count} tools ({sample})", {
-                            count: testResult.count,
-                            sample: testResult.sample.join(", "),
-                          })
-                        : gt("Connected · {count} tools", { count: testResult.count })}
+                        ? gt`Connected · ${{ count: testResult.count }} tools (${{ sample: testResult.sample.join(", ") }})`
+                        : gt`Connected · ${{ count: testResult.count }} tools`}
                     </span>
                   </>
                 ) : (
@@ -413,14 +408,14 @@ export function BotMcpDialog({
             onClick={() => void runTest()}
           >
             <PlugIcon />
-            {testing ? gt("Testing…") : gt("Test connection")}
+            {testing ? gt`Testing…` : gt`Test connection`}
           </Button>
           <div className="flex items-center gap-2">
             <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>
               <T>Cancel</T>
             </DialogClose>
             <Button size="sm" disabled={!canSubmit} onClick={() => void submit()}>
-              {server === null ? gt("Add integration") : gt("Save integration")}
+              {server === null ? gt`Add integration` : gt`Save integration`}
             </Button>
           </div>
         </DialogFooter>

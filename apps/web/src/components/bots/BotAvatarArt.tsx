@@ -394,8 +394,8 @@ export function BotAvatarPicker({
       onChange(dataUrl);
     } catch (error) {
       reportBotFailure(
-        gt("Could not load image"),
-        error instanceof Error ? error.message : gt("Choose a PNG, JPG, WebP, or GIF image."),
+        gt`Could not load image`,
+        error instanceof Error ? error.message : gt`Choose a PNG, JPG, WebP, or GIF image.`,
       );
     }
     setProcessing(false);
@@ -405,7 +405,7 @@ export function BotAvatarPicker({
     <div className="@container space-y-2.5">
       <div
         role="radiogroup"
-        aria-label={gt("Bot avatar")}
+        aria-label={gt`Bot avatar`}
         className="-mx-1 grid w-fit grid-cols-6 gap-1.5 @[32rem]:grid-cols-12"
       >
         {BOT_AVATAR_IDS.map((avatarId) => {
@@ -451,7 +451,7 @@ export function BotAvatarPicker({
         />
         {customImage ? (
           <span className="inline-flex size-8 shrink-0 overflow-hidden rounded-md ring-2 ring-foreground/55">
-            <img src={customImage} alt={gt("Custom image")} className="size-full object-cover" />
+            <img src={customImage} alt={gt`Custom image`} className="size-full object-cover" />
           </span>
         ) : null}
         <Button

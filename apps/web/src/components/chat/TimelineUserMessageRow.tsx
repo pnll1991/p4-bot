@@ -394,7 +394,7 @@ function BotWakeMessageRow({
             data-user-message-bubble=""
           >
             <MessageAuthorHeading>
-              {gt("You", { $context: "author of the user's own message" })}
+              {gt({ context: "author of the user's own message" })`You`}
             </MessageAuthorHeading>
             <div data-thread-find-text="true">
               <UserMessageBody
@@ -433,11 +433,8 @@ function BotWakeMessageRow({
               <BotIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
               <span className="shrink-0 font-medium">
                 {coordGroup.count === 1
-                  ? gt("Bot update · {peers}", { peers: peersSummary })
-                  : gt("Bot coordination ({count}) · {peers}", {
-                      count: coordGroup.count,
-                      peers: peersSummary,
-                    })}
+                  ? gt`Bot update · ${{ peers: peersSummary }}`
+                  : gt`Bot coordination (${{ count: coordGroup.count }}) · ${{ peers: peersSummary }}`}
               </span>
               {!coordGroup.expanded && coordGroup.latestPreview ? (
                 <span className="min-w-0 truncate text-muted-foreground/65">
@@ -502,7 +499,7 @@ function BotWakeMessageRow({
     );
   }
 
-  const label = wake.isKickoff ? gt("Started chat") : gt("Bot");
+  const label = wake.isKickoff ? gt`Started chat` : gt`Bot`;
   const summary = wake.isKickoff
     ? ""
     : wake.reason !== "its owner"
@@ -520,7 +517,7 @@ function BotWakeMessageRow({
         )}
         data-user-message-bubble=""
       >
-        <MessageAuthorHeading>{gt("Bot")}</MessageAuthorHeading>
+        <MessageAuthorHeading>{gt`Bot`}</MessageAuthorHeading>
         <FoldedMessageHeader
           icon={BotIcon}
           label={label}

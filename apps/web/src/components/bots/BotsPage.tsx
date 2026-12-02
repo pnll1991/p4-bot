@@ -92,7 +92,7 @@ export function BotsPage() {
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-          <WorkspaceBreadcrumb ariaLabel={gt("Bots breadcrumb")} className="flex-1">
+          <WorkspaceBreadcrumb ariaLabel={gt`Bots breadcrumb`} className="flex-1">
             <WorkspaceBreadcrumbItem current={!isDetailView}>
               {!isDetailView ? (
                 <h1 className="truncate">
@@ -140,7 +140,7 @@ export function BotsPage() {
             >
               <SelectTrigger
                 size="sm"
-                aria-label={gt("Environment", { $context: "a T3 Code server to pick" })}
+                aria-label={gt({ context: "a T3 Code server to pick" })`Environment`}
               >
                 <SelectValue>
                   {available.find((environment) => environment.environmentId === environmentId)

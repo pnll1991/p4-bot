@@ -115,7 +115,7 @@ export function BotModelFields({
   const effort = describeComposerEffort(traitsInput, settings.effortDisplay, "sm", messages);
   return (
     <div className="grid gap-x-4 gap-y-5 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,14rem)]">
-      <BotField label={gt("Model")}>
+      <BotField label={gt`Model`}>
         <ProviderModelPicker
           environmentId={environmentId}
           disabled={disabled}
@@ -140,7 +140,7 @@ export function BotModelFields({
           }}
         />
       </BotField>
-      <BotField label={gt("Permissions")} htmlFor="bot-runtime-mode">
+      <BotField label={gt`Permissions`} htmlFor="bot-runtime-mode">
         <Select
           value={runtimeMode}
           disabled={disabled}

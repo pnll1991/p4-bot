@@ -252,7 +252,7 @@ export function BotsRow() {
           settingKeys={["botsEnabled"]}
           checked={settings.botsEnabled}
           onCheckedChange={(checked) => updateSettings({ botsEnabled: Boolean(checked) })}
-          aria-label={gt("Bots")}
+          aria-label={gt`Bots`}
         />
       }
     />

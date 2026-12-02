@@ -53,17 +53,17 @@ export function formatMeetingStatusLabel(
 ): string {
   switch (status) {
     case "joining":
-      return gt("Joining");
+      return gt`Joining`;
     case "in_call":
-      return gt("In call");
+      return gt`In call`;
     case "processing":
-      return gt("Transcribing");
+      return gt`Transcribing`;
     case "completed":
-      return gt("Summarized");
+      return gt`Summarized`;
     case "left":
-      return gt("Left");
+      return gt`Left`;
     case "failed":
-      return gt("Failed");
+      return gt`Failed`;
   }
 }
 
@@ -182,7 +182,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
         setSaving(false);
         if (!isAtomCommandInterrupted(configResult)) {
           reportBotFailure(
-            gt("Could not save Google Meet API settings"),
+            gt`Could not save Google Meet API settings`,
             squashAtomCommandFailure(configResult),
           );
         }
@@ -204,7 +204,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
     if (channelResult._tag === "Failure") {
       if (!isAtomCommandInterrupted(channelResult)) {
         reportBotFailure(
-          gt("Could not save Google Meet settings"),
+          gt`Could not save Google Meet settings`,
           squashAtomCommandFailure(channelResult),
         );
       }
@@ -223,7 +223,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
     setJoining(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not join Google Meet"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not join Google Meet`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -239,7 +239,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
     });
     setLeavingId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not leave Google Meet"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not leave Google Meet`, squashAtomCommandFailure(result));
     }
   };
 
@@ -272,10 +272,8 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
               >
                 <summary className="cursor-pointer select-none text-xs font-medium text-foreground">
                   {isConfigured
-                    ? gt("Meeting bot API · {provider} connected", {
-                        provider: PROVIDER_LABELS[provider],
-                      })
-                    : gt("Meeting bot API (shared across all bots)")}
+                    ? gt`Meeting bot API · ${{ provider: PROVIDER_LABELS[provider] }} connected`
+                    : gt`Meeting bot API (shared across all bots)`}
                 </summary>
                 <div className="mt-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -283,7 +281,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                       <T>Provider</T>
                     </span>
                     <ToggleGroup
-                      aria-label={gt("Meeting bot provider")}
+                      aria-label={gt`Meeting bot provider`}
                       value={[provider]}
                       onValueChange={(values) => {
                         const next = values[0] as BotMeetingProvider | undefined;
@@ -295,7 +293,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                     </ToggleGroup>
                   </div>
 
-                  <BotField label={gt("API base URL")} htmlFor="bot-meet-url">
+                  <BotField label={gt`API base URL`} htmlFor="bot-meet-url">
                     <Input
                       id="bot-meet-url"
                       maxLength={1024}
@@ -310,14 +308,14 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                     />
                   </BotField>
 
-                  <BotField label={gt("API key")} htmlFor="bot-meet-key">
+                  <BotField label={gt`API key`} htmlFor="bot-meet-key">
                     <Input
                       id="bot-meet-key"
                       type="password"
                       autoComplete="off"
                       maxLength={4096}
                       placeholder={
-                        isConfigured ? gt("Saved. Leave blank to keep.") : gt("Paste API key")
+                        isConfigured ? gt`Saved. Leave blank to keep.` : gt`Paste API key`
                       }
                       value={apiKey}
                       onChange={(event) => {
@@ -368,11 +366,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                       {testResult.ok ? (
                         <>
                           <CheckIcon className="size-3.5 shrink-0 text-success" />
-                          <span>
-                            {gt("Connected to {provider}", {
-                              provider: PROVIDER_LABELS[provider],
-                            })}
-                          </span>
+                          <span>{gt`Connected to ${{ provider: PROVIDER_LABELS[provider] }}`}</span>
                         </>
                       ) : (
                         testResult.message
@@ -396,7 +390,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                 </div>
                 <Switch
                   checked={autoJoinDesktop}
-                  aria-label={gt("Auto-join when I open Google Meet on this PC")}
+                  aria-label={gt`Auto-join when I open Google Meet on this PC`}
                   onCheckedChange={setAutoJoinDesktop}
                 />
               </div>
@@ -412,13 +406,13 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                 </div>
                 <Switch
                   checked={enabled}
-                  aria-label={gt("Enable Google Meet for this bot")}
+                  aria-label={gt`Enable Google Meet for this bot`}
                   onCheckedChange={setEnabled}
                 />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <BotField label={gt("Display name in call")} htmlFor="bot-meet-display-name">
+                <BotField label={gt`Display name in call`} htmlFor="bot-meet-display-name">
                   <Input
                     id="bot-meet-display-name"
                     maxLength={64}
@@ -427,11 +421,11 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                     onChange={(event) => setDisplayName(event.target.value)}
                   />
                 </BotField>
-                <BotField label={gt("Greeting in Meet chat")} htmlFor="bot-meet-greeting">
+                <BotField label={gt`Greeting in Meet chat`} htmlFor="bot-meet-greeting">
                   <Input
                     id="bot-meet-greeting"
                     maxLength={300}
-                    placeholder={gt("Optional message on join")}
+                    placeholder={gt`Optional message on join`}
                     value={entryMessage}
                     onChange={(event) => setEntryMessage(event.target.value)}
                   />
@@ -441,12 +435,12 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
 
             {isConfigured ? (
               <div className="space-y-3 border-t border-border pt-4">
-                <BotField label={gt("Join a Google Meet right now")} htmlFor="bot-meet-join-now">
+                <BotField label={gt`Join a Google Meet right now`} htmlFor="bot-meet-join-now">
                   <div className="flex items-center gap-2">
                     <Input
                       id="bot-meet-join-now"
                       maxLength={1024}
-                      placeholder={gt("https://meet.google.com/abc-defg-hij or abc-defg-hij")}
+                      placeholder={gt`https://meet.google.com/abc-defg-hij or abc-defg-hij`}
                       value={joinUrl}
                       onChange={(event) => setJoinUrl(event.target.value)}
                       onKeyDown={(event) => {
@@ -463,7 +457,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                       onClick={() => void handleJoinNow()}
                     >
                       <VideoIcon />
-                      {joining ? gt("Joining…") : gt("Join call")}
+                      {joining ? gt`Joining…` : gt`Join call`}
                     </Button>
                   </div>
                 </BotField>
@@ -493,7 +487,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                                   {formatMeetingStatusLabel(session.status, gt)}
                                 </Badge>
                                 <span className="text-muted-foreground">
-                                  {session.trigger === "desktop" ? gt("Auto") : gt("Manual")}
+                                  {session.trigger === "desktop" ? gt`Auto` : gt`Manual`}
                                 </span>
                               </div>
                               {session.errorMessage ? (
@@ -508,7 +502,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
                                 onClick={() => void handleLeave(session.id)}
                               >
                                 <PhoneOffIcon />
-                                {leavingId === session.id ? gt("Leaving…") : gt("Leave")}
+                                {leavingId === session.id ? gt`Leaving…` : gt`Leave`}
                               </Button>
                             ) : null}
                           </li>
@@ -524,7 +518,7 @@ export function BotMeetDialog({ environmentId, bot, meetingConfig, onClose }: Bo
         <DialogFooter className="sm:justify-between">
           <Button size="sm" variant="outline" disabled={!canTest} onClick={() => void runTest()}>
             <PlugIcon />
-            {testing ? gt("Testing…") : gt("Test API")}
+            {testing ? gt`Testing…` : gt`Test API`}
           </Button>
           <div className="flex items-center gap-2">
             <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>

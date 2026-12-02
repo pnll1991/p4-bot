@@ -114,7 +114,7 @@ export function BotComposioConfigDialog({
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not load Composio apps"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not load Composio apps`, squashAtomCommandFailure(result));
     }
   };
 
@@ -182,7 +182,7 @@ export function BotComposioConfigDialog({
     setSaving(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save Composio settings"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save Composio settings`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -205,7 +205,7 @@ export function BotComposioConfigDialog({
     setConnectingSlug(null);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not connect app"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not connect app`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -217,7 +217,7 @@ export function BotComposioConfigDialog({
     const accountId = app.connectedAccountId;
     if (!accountId || disconnectingId !== null) return;
     const label = formatComposioToolkitLabel(app.slug);
-    const message = `${gt('Disconnect "{app}"?', { app: label })}\n${gt("Bots will lose access until you authorize it again.")}`;
+    const message = `${gt`Disconnect "${{ app: label }}"?`}\n${gt`Bots will lose access until you authorize it again.`}`;
     const confirmed =
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
@@ -229,7 +229,7 @@ export function BotComposioConfigDialog({
     setDisconnectingId(null);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not disconnect app"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not disconnect app`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -267,7 +267,7 @@ export function BotComposioConfigDialog({
         <DialogPanel>
           <div className="min-w-0 space-y-5">
             <fieldset disabled={saving} className="min-w-0 space-y-3">
-              <BotField label={gt("API key")} htmlFor="bot-composio-key">
+              <BotField label={gt`API key`} htmlFor="bot-composio-key">
                 <Input
                   id="bot-composio-key"
                   type="password"
@@ -275,7 +275,7 @@ export function BotComposioConfigDialog({
                   maxLength={4096}
                   placeholder={
                     isConfigured
-                      ? gt("Saved. Leave blank to keep.")
+                      ? gt`Saved. Leave blank to keep.`
                       : // oxlint-disable-next-line t3code/no-untranslated-copy -- key prefix example
                         "ak_... / ck_..."
                   }
@@ -325,7 +325,7 @@ export function BotComposioConfigDialog({
                   <T>Advanced endpoint settings</T>
                 </summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_10rem]">
-                  <BotField label={gt("MCP URL")} htmlFor="bot-composio-url">
+                  <BotField label={gt`MCP URL`} htmlFor="bot-composio-url">
                     <Input
                       id="bot-composio-url"
                       maxLength={1024}
@@ -337,11 +337,11 @@ export function BotComposioConfigDialog({
                       }}
                     />
                   </BotField>
-                  <BotField label={gt("Auth header")} htmlFor="bot-composio-header">
+                  <BotField label={gt`Auth header`} htmlFor="bot-composio-header">
                     <Input
                       id="bot-composio-header"
                       maxLength={64}
-                      placeholder={gt("Auto")}
+                      placeholder={gt`Auto`}
                       value={authHeaderName}
                       onChange={(event) => setAuthHeaderName(event.target.value)}
                     />
@@ -363,11 +363,8 @@ export function BotComposioConfigDialog({
                       <CheckIcon className="size-3.5 shrink-0 text-success" />
                       <span>
                         {testResult.sample.length > 0
-                          ? gt("Connected · {count} tools ({sample})", {
-                              count: testResult.count,
-                              sample: testResult.sample.join(", "),
-                            })
-                          : gt("Connected · {count} tools", { count: testResult.count })}
+                          ? gt`Connected · ${{ count: testResult.count }} tools (${{ sample: testResult.sample.join(", ") }})`
+                          : gt`Connected · ${{ count: testResult.count }} tools`}
                       </span>
                     </>
                   ) : (
@@ -423,7 +420,7 @@ export function BotComposioConfigDialog({
                             <button
                               type="button"
                               disabled={disconnectingId !== null}
-                              aria-label={gt("Disconnect {app}", { app: label })}
+                              aria-label={gt`Disconnect ${{ app: label }}`}
                               onClick={() => void handleDisconnect(app)}
                               className="ms-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
                             >
@@ -449,7 +446,7 @@ export function BotComposioConfigDialog({
                       disabled={connectingSlug !== null}
                       onClick={() => void handleConnect(app.slug)}
                     >
-                      {connectingSlug === app.slug ? gt("Opening…") : app.label}
+                      {connectingSlug === app.slug ? gt`Opening…` : app.label}
                       <ExternalLinkIcon aria-hidden />
                     </Button>
                   ))}
@@ -458,7 +455,7 @@ export function BotComposioConfigDialog({
                 <div className="flex items-center gap-2">
                   <Input
                     maxLength={64}
-                    placeholder={gt("Other app slug (e.g. hubspot, jira, trello)")}
+                    placeholder={gt`Other app slug (e.g. hubspot, jira, trello)`}
                     value={customSlug}
                     onChange={(event) => setCustomSlug(event.target.value)}
                     onKeyDown={(event) => {
@@ -490,7 +487,7 @@ export function BotComposioConfigDialog({
             onClick={() => void runTest()}
           >
             <PlugIcon />
-            {testing ? gt("Testing…") : gt("Test connection")}
+            {testing ? gt`Testing…` : gt`Test connection`}
           </Button>
           <div className="flex items-center gap-2">
             <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>

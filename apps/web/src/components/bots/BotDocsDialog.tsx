@@ -86,7 +86,7 @@ export function BotDocsDialog({
       if (result._tag === "Success") {
         setLoadedDoc(result.value.doc);
       } else if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not load document"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not load document`, squashAtomCommandFailure(result));
       }
     });
     return () => {
@@ -135,13 +135,13 @@ export function BotDocsDialog({
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not save document"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not save document`, squashAtomCommandFailure(result));
     }
   };
 
   const removeDoc = async () => {
     if (!selectedId || !activeDoc || saving) return;
-    const message = `${gt('Delete "{title}"?', { title: activeDoc.title })}\n${gt("This document will be permanently removed from this bot.")}`;
+    const message = `${gt`Delete "${{ title: activeDoc.title }}"?`}\n${gt`This document will be permanently removed from this bot.`}`;
     const confirmed =
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
@@ -159,7 +159,7 @@ export function BotDocsDialog({
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not delete document"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not delete document`, squashAtomCommandFailure(result));
     }
   };
 
@@ -230,14 +230,14 @@ export function BotDocsDialog({
                   <Input
                     value={title}
                     maxLength={BOT_DOC_TITLE_MAX_LENGTH}
-                    placeholder={gt("Document title (e.g. Farmacia Mayo Plan)")}
+                    placeholder={gt`Document title (e.g. Farmacia Mayo Plan)`}
                     onChange={(event) => setTitle(event.target.value)}
                   />
                   <Textarea
                     className="min-h-0 flex-1 resize-none"
                     value={content}
                     maxLength={BOT_DOC_CONTENT_MAX_LENGTH}
-                    placeholder={gt("Write Markdown content here…")}
+                    placeholder={gt`Write Markdown content here…`}
                     onChange={(event) => setContent(event.target.value)}
                   />
                   <div className="flex justify-end gap-2">

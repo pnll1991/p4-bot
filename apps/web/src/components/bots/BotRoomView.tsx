@@ -107,7 +107,7 @@ export function BotRoomView({
     setSending(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not send message"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not send message`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -121,14 +121,14 @@ export function BotRoomView({
 
   const remove = async () => {
     const ok = await requestConfirmDialog(
-      `${gt("Delete #{name}?", { name: room.name })}\n\n${gt("The room and its message history will be removed. Bots themselves stay.")}`,
+      `${gt`Delete #${{ name: room.name }}?`}\n\n${gt`The room and its message history will be removed. Bots themselves stay.`}`,
       { variant: "destructive" },
     );
     if (!ok) return;
     const result = await deleteRoom({ environmentId, input: { roomId: room.id } });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not delete room"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not delete room`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -176,7 +176,7 @@ export function BotRoomView({
               <Button
                 size="icon-xs"
                 variant="ghost-destructive"
-                aria-label={gt("Delete room")}
+                aria-label={gt`Delete room`}
                 onClick={() => void remove()}
               >
                 <Trash2Icon />
@@ -267,7 +267,7 @@ export function BotRoomView({
             className="min-h-10 max-h-36 flex-1 resize-none"
             maxLength={BOT_ROOM_MESSAGE_MAX_LENGTH}
             disabled={!canEdit || sending}
-            placeholder={gt("Message #{name}… (@BotName to mention)", { name: room.name })}
+            placeholder={gt`Message #${{ name: room.name }}… (@BotName to mention)`}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {

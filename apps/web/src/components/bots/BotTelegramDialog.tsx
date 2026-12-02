@@ -113,7 +113,7 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
     setSaving(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save Telegram settings"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save Telegram settings`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -147,13 +147,13 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-4">
-            <BotField label={gt("Bot token")} htmlFor="bot-telegram-token">
+            <BotField label={gt`Bot token`} htmlFor="bot-telegram-token">
               <Input
                 id="bot-telegram-token"
                 type="password"
                 autoComplete="off"
                 maxLength={512}
-                placeholder={hasSavedToken ? gt("Saved. Leave blank to keep.") : "123456789:AAH..."}
+                placeholder={hasSavedToken ? gt`Saved. Leave blank to keep.` : "123456789:AAH..."}
                 value={botToken}
                 onChange={(event) => {
                   setBotToken(event.target.value);
@@ -210,11 +210,11 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
 
             {!removeChannel ? (
               <>
-                <BotField label={gt("Paired chat ID")} htmlFor="bot-telegram-chat">
+                <BotField label={gt`Paired chat ID`} htmlFor="bot-telegram-chat">
                   <Input
                     id="bot-telegram-chat"
                     maxLength={64}
-                    placeholder={gt("Auto-pair on first /start message")}
+                    placeholder={gt`Auto-pair on first /start message`}
                     value={chatId}
                     onChange={(event) => {
                       setChatId(event.target.value);
@@ -252,7 +252,7 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
                   </div>
                   <Switch
                     checked={notifyOnWakes}
-                    aria-label={gt("Forward schedule and webhook replies")}
+                    aria-label={gt`Forward schedule and webhook replies`}
                     onCheckedChange={setNotifyOnWakes}
                   />
                 </div>
@@ -269,7 +269,7 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
                     </div>
                     <Switch
                       checked={enabled}
-                      aria-label={gt("Listen for Telegram messages")}
+                      aria-label={gt`Listen for Telegram messages`}
                       onCheckedChange={setEnabled}
                     />
                   </div>
@@ -291,12 +291,8 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
                     <CheckIcon className="size-3.5 shrink-0 text-success" />
                     <span>
                       {testResult.messageSent
-                        ? gt("Verified @{username} and sent a test message", {
-                            username: testResult.username,
-                          })
-                        : gt("Verified @{username} · send /start to pair your chat", {
-                            username: testResult.username,
-                          })}
+                        ? gt`Verified @${{ username: testResult.username }} and sent a test message`
+                        : gt`Verified @${{ username: testResult.username }} · send /start to pair your chat`}
                     </span>
                   </>
                 ) : (
@@ -309,7 +305,7 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
         <DialogFooter className="sm:justify-between">
           <Button size="sm" variant="outline" disabled={!canTest} onClick={() => void runTest()}>
             <SendIcon />
-            {testing ? gt("Testing…") : gt("Test connection")}
+            {testing ? gt`Testing…` : gt`Test connection`}
           </Button>
           <div className="flex items-center gap-2">
             <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>

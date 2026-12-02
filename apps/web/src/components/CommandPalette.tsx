@@ -1896,7 +1896,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:bots",
       searchTerms: ["bots", "bot", "assistant", "agent", "persona", "wake", "schedule"],
-      title: gt("Open bots"),
+      title: gt`Open bots`,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/bots" });

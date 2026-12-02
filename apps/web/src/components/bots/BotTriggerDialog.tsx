@@ -76,7 +76,7 @@ export function BotTriggerDialog({
   const submit = async () => {
     if (pending.current) return;
     if (!draft.title.trim() || !draft.prompt.trim()) {
-      reportBotFailure(gt("Trigger is incomplete"), gt("Add a name and what the bot should do."));
+      reportBotFailure(gt`Trigger is incomplete`, gt`Add a name and what the bot should do.`);
       return;
     }
     const schedule = scheduleFromDraft(draft);
@@ -89,7 +89,7 @@ export function BotTriggerDialog({
       schedule.type === "interval" &&
       (!Number.isSafeInteger(schedule.everyMs) || schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS)
     ) {
-      reportBotFailure(gt("Invalid interval"), gt("Enter an interval of at least one minute."));
+      reportBotFailure(gt`Invalid interval`, gt`Enter an interval of at least one minute.`);
       return;
     }
     // The server resolves the bot's Scratch home and modes; these satisfy the task input shape.
@@ -114,7 +114,7 @@ export function BotTriggerDialog({
     if (result._tag === "Failure") {
       pending.current = false;
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save trigger"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save trigger`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -131,7 +131,7 @@ export function BotTriggerDialog({
     >
       <DialogPopup className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{task === null ? gt("New trigger") : gt("Edit trigger")}</DialogTitle>
+          <DialogTitle>{task === null ? gt`New trigger` : gt`Edit trigger`}</DialogTitle>
           <DialogDescription>
             <T>
               Wake the bot on a schedule or incoming webhook with a message telling it what to do.
@@ -140,21 +140,21 @@ export function BotTriggerDialog({
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-5">
-            <Field label={gt("Name")} htmlFor="scheduled-task-title">
+            <Field label={gt`Name`} htmlFor="scheduled-task-title">
               <Input
                 id="scheduled-task-title"
-                placeholder={gt("e.g. Morning check-in")}
+                placeholder={gt`e.g. Morning check-in`}
                 value={draft.title}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, title: event.target.value }))
                 }
               />
             </Field>
-            <Field label={gt("Message")} htmlFor="scheduled-task-prompt">
+            <Field label={gt`Message`} htmlFor="scheduled-task-prompt">
               <Textarea
                 id="scheduled-task-prompt"
                 className="max-h-64 overflow-y-auto"
-                placeholder={gt("What should the bot do when it wakes?")}
+                placeholder={gt`What should the bot do when it wakes?`}
                 value={draft.prompt}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, prompt: event.target.value }))
@@ -167,7 +167,7 @@ export function BotTriggerDialog({
                   <T>Schedule</T>
                 </Label>
                 <ToggleGroup
-                  aria-label={gt("Schedule type")}
+                  aria-label={gt`Schedule type`}
                   value={[draft.scheduleMode]}
                   onValueChange={(values) => {
                     const mode = values[0] as ScheduleMode | undefined;
@@ -235,7 +235,7 @@ export function BotTriggerDialog({
             <T>Cancel</T>
           </DialogClose>
           <Button size="sm" disabled={saving} onClick={() => void submit()}>
-            {task === null ? gt("Add trigger") : gt("Save trigger")}
+            {task === null ? gt`Add trigger` : gt`Save trigger`}
           </Button>
         </DialogFooter>
       </DialogPopup>

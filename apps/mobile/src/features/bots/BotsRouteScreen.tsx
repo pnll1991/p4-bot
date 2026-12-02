@@ -46,7 +46,7 @@ export function SettingsBotsRouteScreen() {
   const visible = selectedTargets.filter((target) => enabled.has(target.environmentId));
 
   return (
-    <SettingsScreen title={gt("Bots")}>
+    <SettingsScreen title={gt`Bots`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -112,7 +112,7 @@ function EnvironmentBots(props: { readonly environment: SettingsTarget; readonly
           <Pressable
             key={bot.id}
             accessibilityRole="button"
-            accessibilityLabel={gt("Edit {name}", { name: bot.name })}
+            accessibilityLabel={gt`Edit ${{ name: bot.name }}`}
             onPress={() => open(bot.id)}
             className={
               index === 0

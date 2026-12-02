@@ -128,7 +128,7 @@ export function BotSkillDialog({
         return;
       }
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not load skill"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not load skill`, squashAtomCommandFailure(result));
       }
     });
     return () => {
@@ -148,7 +148,7 @@ export function BotSkillDialog({
         return;
       }
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not scan local skills"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not scan local skills`, squashAtomCommandFailure(result));
       }
     });
     return () => {
@@ -167,7 +167,7 @@ export function BotSkillDialog({
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not scan local skills"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not scan local skills`, squashAtomCommandFailure(result));
     }
   };
 
@@ -187,9 +187,7 @@ export function BotSkillDialog({
       setFetchedSource(result.value.source);
       setFetchMessage({
         ok: true,
-        text: gt("Loaded {name}. Review below and click Install skill.", {
-          name: result.value.name,
-        }),
+        text: gt`Loaded ${{ name: result.value.name }}. Review below and click Install skill.`,
       });
       return;
     }
@@ -220,7 +218,7 @@ export function BotSkillDialog({
     setInstallingLocalId(null);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not install skill"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not install skill`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -268,7 +266,7 @@ export function BotSkillDialog({
     setSaving(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save skill"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save skill`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -285,7 +283,7 @@ export function BotSkillDialog({
     >
       <DialogPopup className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{isEditing ? gt("Edit skill") : gt("Add skill")}</DialogTitle>
+          <DialogTitle>{isEditing ? gt`Edit skill` : gt`Add skill`}</DialogTitle>
           <DialogDescription>
             <T>
               Install a SKILL.md from GitHub, your machine, or write custom instructions scoped only
@@ -304,7 +302,7 @@ export function BotSkillDialog({
                   <T>Source</T>
                 </span>
                 <ToggleGroup
-                  aria-label={gt("Skill source")}
+                  aria-label={gt`Skill source`}
                   value={[mode]}
                   onValueChange={(values) => {
                     const next = values[0] as AddMode | undefined;
@@ -328,7 +326,7 @@ export function BotSkillDialog({
 
             {!isEditing && mode === "import" ? (
               <BotField
-                label={gt("GitHub repo, skills.sh link, or SKILL.md URL")}
+                label={gt`GitHub repo, skills.sh link, or SKILL.md URL`}
                 htmlFor="bot-skill-source"
               >
                 <div className="flex items-center gap-2">
@@ -336,7 +334,7 @@ export function BotSkillDialog({
                     id="bot-skill-source"
                     autoFocus
                     maxLength={1024}
-                    placeholder={gt("e.g. owner/repo/skill-name or https://github.com/...")}
+                    placeholder={gt`e.g. owner/repo/skill-name or https://github.com/...`}
                     value={sourceInput}
                     onChange={(event) => {
                       setSourceInput(event.target.value);
@@ -356,7 +354,7 @@ export function BotSkillDialog({
                     onClick={() => void handleFetchSource()}
                   >
                     <DownloadIcon />
-                    {fetching ? gt("Fetching…") : gt("Fetch")}
+                    {fetching ? gt`Fetching…` : gt`Fetch`}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -421,7 +419,7 @@ export function BotSkillDialog({
                             <div className="flex items-center gap-1.5">
                               <p className="truncate text-sm font-medium">{skill.name}</p>
                               {alreadyInstalled ? (
-                                <Badge variant="outline">{gt("Installed")}</Badge>
+                                <Badge variant="outline">{gt`Installed`}</Badge>
                               ) : null}
                             </div>
                             <p className="truncate text-xs text-muted-foreground">
@@ -435,10 +433,10 @@ export function BotSkillDialog({
                             onClick={() => void handleInstallLocal(skill)}
                           >
                             {busyInstalling
-                              ? gt("Installing…")
+                              ? gt`Installing…`
                               : alreadyInstalled
-                                ? gt("Update")
-                                : gt("Install")}
+                                ? gt`Update`
+                                : gt`Install`}
                           </Button>
                         </li>
                       );
@@ -454,38 +452,38 @@ export function BotSkillDialog({
               </p>
             ) : showEditorFields && mode !== "local" ? (
               <>
-                <BotField label={gt("Name")} htmlFor="bot-skill-name">
+                <BotField label={gt`Name`} htmlFor="bot-skill-name">
                   <Input
                     id="bot-skill-name"
                     autoFocus={mode === "custom" && !isEditing}
                     maxLength={BOT_SKILL_NAME_MAX_LENGTH}
-                    placeholder={gt("e.g. Release checklist")}
+                    placeholder={gt`e.g. Release checklist`}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />
                 </BotField>
-                <BotField label={gt("When to use it")} htmlFor="bot-skill-description">
+                <BotField label={gt`When to use it`} htmlFor="bot-skill-description">
                   <Input
                     id="bot-skill-description"
                     maxLength={BOT_SKILL_DESCRIPTION_MAX_LENGTH}
-                    placeholder={gt("Short description so the bot knows when to load this skill.")}
+                    placeholder={gt`Short description so the bot knows when to load this skill.`}
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                   />
                 </BotField>
-                <BotField label={gt("Instructions (Markdown)")} htmlFor="bot-skill-content">
+                <BotField label={gt`Instructions (Markdown)`} htmlFor="bot-skill-content">
                   <Textarea
                     id="bot-skill-content"
                     className="max-h-64 min-h-40 overflow-y-auto"
                     maxLength={BOT_SKILL_CONTENT_MAX_LENGTH}
-                    placeholder={gt("Paste a SKILL.md or write step-by-step instructions.")}
+                    placeholder={gt`Paste a SKILL.md or write step-by-step instructions.`}
                     value={content}
                     onChange={(event) => handleContentChange(event.target.value)}
                   />
                 </BotField>
                 {fetchedSource ? (
                   <p className="truncate text-xs text-muted-foreground">
-                    {gt("Source: {source}", { source: fetchedSource })}
+                    {gt`Source: ${{ source: fetchedSource }}`}
                   </p>
                 ) : null}
               </>
@@ -498,7 +496,7 @@ export function BotSkillDialog({
           </DialogClose>
           {mode !== "local" || isEditing ? (
             <Button size="sm" disabled={!canSubmit} onClick={() => void submit()}>
-              {isEditing ? gt("Save skill") : gt("Install skill")}
+              {isEditing ? gt`Save skill` : gt`Install skill`}
             </Button>
           ) : null}
         </DialogFooter>

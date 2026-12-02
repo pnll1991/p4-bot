@@ -83,7 +83,7 @@ export function BotCreateDialog({
   const templates: ReadonlyArray<BotTemplate> = [
     {
       id: "blank",
-      label: gt("Blank"),
+      label: gt`Blank`,
       name: "",
       avatar: "mouse",
       persona: "",
@@ -91,42 +91,34 @@ export function BotCreateDialog({
     },
     {
       id: "inbox",
-      label: gt("Inbox & Calendar"),
-      name: gt("Inbox Assistant"),
+      label: gt`Inbox & Calendar`,
+      name: gt`Inbox Assistant`,
       avatar: "owl",
-      persona: gt(
-        "You triage unread emails and upcoming calendar meetings, highlight what needs a reply today, and draft concise responses for approval.",
-      ),
+      persona: gt`You triage unread emails and upcoming calendar meetings, highlight what needs a reply today, and draft concise responses for approval.`,
       composioToolkits: ["gmail", "googlecalendar"],
     },
     {
       id: "release",
-      label: gt("PR & Release Guard"),
-      name: gt("Release Guard"),
+      label: gt`PR & Release Guard`,
+      name: gt`Release Guard`,
       avatar: "fox",
-      persona: gt(
-        "You monitor pull requests, CI runs, and release branches. Flag failing checks, risky diffs, or stale reviews in short actionable updates.",
-      ),
+      persona: gt`You monitor pull requests, CI runs, and release branches. Flag failing checks, risky diffs, or stale reviews in short actionable updates.`,
       composioToolkits: ["github"],
     },
     {
       id: "briefing",
-      label: gt("Daily Briefing"),
-      name: gt("Daily Briefing"),
+      label: gt`Daily Briefing`,
+      name: gt`Daily Briefing`,
       avatar: "raccoon",
-      persona: gt(
-        "You prepare a crisp morning digest of priorities, key updates, and open threads. Keep it scannable with bullet points and avoid fluff.",
-      ),
+      persona: gt`You prepare a crisp morning digest of priorities, key updates, and open threads. Keep it scannable with bullet points and avoid fluff.`,
       composioToolkits: [],
     },
     {
       id: "webhook",
-      label: gt("Webhook Ops"),
-      name: gt("Ops Watcher"),
+      label: gt`Webhook Ops`,
+      name: gt`Ops Watcher`,
       avatar: "octo",
-      persona: gt(
-        "You triage incoming webhook alerts, summarize root causes, deduplicate noisy events in your notes, and notify the right channel only when action is needed.",
-      ),
+      persona: gt`You triage incoming webhook alerts, summarize root causes, deduplicate noisy events in your notes, and notify the right channel only when action is needed.`,
       composioToolkits: ["slack", "linear"],
     },
   ];
@@ -144,7 +136,7 @@ export function BotCreateDialog({
   const submit = async () => {
     if (pending.current || !canCreate) return;
     if (!name.trim() || selection === null) {
-      reportBotFailure(gt("Bot is incomplete"), gt("Add a name and a model."));
+      reportBotFailure(gt`Bot is incomplete`, gt`Add a name and a model.`);
       return;
     }
     pending.current = true;
@@ -169,7 +161,7 @@ export function BotCreateDialog({
     if (result._tag === "Failure") {
       pending.current = false;
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not create bot"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not create bot`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -199,7 +191,7 @@ export function BotCreateDialog({
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-4">
-            <BotField label={gt("Template")}>
+            <BotField label={gt`Template`}>
               <div className="flex flex-wrap gap-1.5">
                 {templates.map((template) => (
                   <Button
@@ -214,33 +206,29 @@ export function BotCreateDialog({
               </div>
               {composioConfigured && templateToolkits.length > 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  {gt("Will enable Composio ({apps}) automatically.", {
-                    apps: templateToolkits.map(formatComposioToolkitLabel).join(", "),
-                  })}
+                  {gt`Will enable Composio (${{ apps: templateToolkits.map(formatComposioToolkitLabel).join(", ") }}) automatically.`}
                 </p>
               ) : null}
             </BotField>
-            <BotField label={gt("Name")} htmlFor="bot-name">
+            <BotField label={gt`Name`} htmlFor="bot-name">
               <Input
                 id="bot-name"
                 autoFocus
                 maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={gt("e.g. Release watcher")}
+                placeholder={gt`e.g. Release watcher`}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
             </BotField>
-            <BotField label={gt("Avatar")}>
+            <BotField label={gt`Avatar`}>
               <BotAvatarPicker value={avatar} disabled={saving} onChange={setAvatar} />
             </BotField>
-            <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
+            <BotField label={gt`Who it is and what it does`} htmlFor="bot-persona">
               <Textarea
                 id="bot-persona"
                 className="max-h-64 overflow-y-auto"
                 maxLength={BOT_PERSONA_MAX_LENGTH}
-                placeholder={gt(
-                  "e.g. You keep an eye on our CI and tell me in plain words when something is stuck.",
-                )}
+                placeholder={gt`e.g. You keep an eye on our CI and tell me in plain words when something is stuck.`}
                 value={persona}
                 onChange={(event) => setPersona(event.target.value)}
               />

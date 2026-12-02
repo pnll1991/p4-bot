@@ -89,10 +89,10 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`webhook`,
   ],
   SettingsBots: [
-    msg("assistant", { $context: "settings search keyword" }),
-    msg("persona", { $context: "settings search keyword" }),
-    msg("agent", { $context: "settings search keyword" }),
-    msg("triggers", { $context: "settings search keyword" }),
+    msg({ context: "settings search keyword" })`assistant`,
+    msg({ context: "settings search keyword" })`persona`,
+    msg({ context: "settings search keyword" })`agent`,
+    msg({ context: "settings search keyword" })`triggers`,
   ],
   SettingsProjectOverview: [
     msg({ context: "settings search keyword" })`project`,

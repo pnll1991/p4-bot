@@ -47,7 +47,7 @@ export function formatOutboundWebhookFormatLabel(
   format: BotOutboundWebhookFormat | BotOutboundWebhookResolvedFormat,
   gt: ReturnType<typeof useGT>,
 ): string {
-  if (format === "auto") return gt("Auto");
+  if (format === "auto") return gt`Auto`;
   return OUTBOUND_WEBHOOK_FORMAT_LABELS[format];
 }
 
@@ -134,7 +134,7 @@ export function BotOutboundWebhookDialog({
     setSaving(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save webhook settings"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save webhook settings`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -163,7 +163,7 @@ export function BotOutboundWebhookDialog({
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-4">
-            <BotField label={gt("Webhook URL")} htmlFor="bot-outbound-webhook-url">
+            <BotField label={gt`Webhook URL`} htmlFor="bot-outbound-webhook-url">
               <Input
                 id="bot-outbound-webhook-url"
                 type="password"
@@ -171,9 +171,7 @@ export function BotOutboundWebhookDialog({
                 maxLength={2048}
                 placeholder={
                   hasSavedUrl
-                    ? gt("Saved ({host}). Leave blank to keep.", {
-                        host: existing?.hostLabel ?? "webhook",
-                      })
+                    ? gt`Saved (${{ host: existing?.hostLabel ?? "webhook" }}). Leave blank to keep.`
                     : "https://hooks.slack.com/services/... or https://discord.com/api/webhooks/..."
                 }
                 value={url}
@@ -212,7 +210,7 @@ export function BotOutboundWebhookDialog({
                     <T>Payload format</T>
                   </span>
                   <ToggleGroup
-                    aria-label={gt("Payload format")}
+                    aria-label={gt`Payload format`}
                     value={[format]}
                     onValueChange={(values) => {
                       const next = values[0] as BotOutboundWebhookFormat | undefined;
@@ -247,7 +245,7 @@ export function BotOutboundWebhookDialog({
                   </div>
                   <Switch
                     checked={notifyOnWakes}
-                    aria-label={gt("Send replies automatically")}
+                    aria-label={gt`Send replies automatically`}
                     onCheckedChange={setNotifyOnWakes}
                   />
                 </div>
@@ -264,7 +262,7 @@ export function BotOutboundWebhookDialog({
                     </div>
                     <Switch
                       checked={enabled}
-                      aria-label={gt("Webhook active")}
+                      aria-label={gt`Webhook active`}
                       onCheckedChange={setEnabled}
                     />
                   </div>
@@ -285,10 +283,7 @@ export function BotOutboundWebhookDialog({
                   <>
                     <CheckIcon className="size-3.5 shrink-0 text-success" />
                     <span>
-                      {gt("Sent {format} test (HTTP {status})", {
-                        format: formatOutboundWebhookFormatLabel(testResult.formatUsed, gt),
-                        status: testResult.statusCode,
-                      })}
+                      {gt`Sent ${{ format: formatOutboundWebhookFormatLabel(testResult.formatUsed, gt) }} test (HTTP ${{ status: testResult.statusCode }})`}
                     </span>
                   </>
                 ) : (
@@ -301,7 +296,7 @@ export function BotOutboundWebhookDialog({
         <DialogFooter className="sm:justify-between">
           <Button size="sm" variant="outline" disabled={!canTest} onClick={() => void runTest()}>
             <WebhookIcon />
-            {testing ? gt("Sending…") : gt("Send test")}
+            {testing ? gt`Sending…` : gt`Send test`}
           </Button>
           <div className="flex items-center gap-2">
             <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>

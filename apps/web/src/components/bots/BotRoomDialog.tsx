@@ -64,10 +64,7 @@ export function BotRoomDialog({
   const submit = async () => {
     const trimmedName = name.trim();
     if (!trimmedName || selectedIds.length === 0) {
-      reportBotFailure(
-        gt("Room is incomplete"),
-        gt("Add a room name and select at least one bot."),
-      );
+      reportBotFailure(gt`Room is incomplete`, gt`Add a room name and select at least one bot.`);
       return;
     }
     setSaving(true);
@@ -83,7 +80,7 @@ export function BotRoomDialog({
     setSaving(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save room"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save room`, squashAtomCommandFailure(result));
       }
       return;
     }
@@ -109,26 +106,26 @@ export function BotRoomDialog({
         </DialogHeader>
         <DialogPanel>
           <fieldset disabled={saving} className="min-w-0 space-y-4">
-            <BotField label={gt("Room name")} htmlFor="bot-room-name">
+            <BotField label={gt`Room name`} htmlFor="bot-room-name">
               <Input
                 id="bot-room-name"
                 autoFocus
                 maxLength={BOT_ROOM_NAME_MAX_LENGTH}
-                placeholder={gt("e.g. product-launch")}
+                placeholder={gt`e.g. product-launch`}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
             </BotField>
-            <BotField label={gt("Topic")} htmlFor="bot-room-topic">
+            <BotField label={gt`Topic`} htmlFor="bot-room-topic">
               <Input
                 id="bot-room-topic"
                 maxLength={BOT_ROOM_TOPIC_MAX_LENGTH}
-                placeholder={gt("Optional goal or context for this room")}
+                placeholder={gt`Optional goal or context for this room`}
                 value={topic}
                 onChange={(event) => setTopic(event.target.value)}
               />
             </BotField>
-            <BotField label={gt("Bots in this room")}>
+            <BotField label={gt`Bots in this room`}>
               <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border/70 p-1.5">
                 {bots.map((bot) => {
                   const active = selectedIds.includes(bot.id);

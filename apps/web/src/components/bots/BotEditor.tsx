@@ -159,7 +159,7 @@ export function BotEditor({
     if (busy || !dirty || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
       return;
     if (!name.trim() || selection === null) {
-      reportBotFailure(gt("Bot is incomplete"), gt("Add a name and a model."));
+      reportBotFailure(gt`Bot is incomplete`, gt`Add a name and a model.`);
       return;
     }
     setBusy(true);
@@ -184,7 +184,7 @@ export function BotEditor({
     });
     setBusy(false);
     if (result._tag === "Success") return setDraft({});
-    if (!isAtomCommandInterrupted(result)) fail(gt("Could not save bot"), result);
+    if (!isAtomCommandInterrupted(result)) fail(gt`Could not save bot`, result);
   };
 
   const toggleEnabled = async () => {
@@ -196,7 +196,7 @@ export function BotEditor({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      fail(gt("Could not update bot"), result);
+      fail(gt`Could not update bot`, result);
     }
   };
 
@@ -209,7 +209,7 @@ export function BotEditor({
       const result = await wakeBot({ environmentId, input: { id: bot.id } });
       if (result._tag === "Failure") {
         setBusy(false);
-        if (!isAtomCommandInterrupted(result)) fail(gt("Could not open the chat"), result);
+        if (!isAtomCommandInterrupted(result)) fail(gt`Could not open the chat`, result);
         return;
       }
       threadId = result.value.threadId;
@@ -222,7 +222,7 @@ export function BotEditor({
 
   const remove = async () => {
     if (busy) return;
-    const message = `${gt('Delete "{name}"?', { name: bot.name })}\n${gt("Its schedules are deleted too. The chat stays. This cannot be undone.")}`;
+    const message = `${gt`Delete "${{ name: bot.name }}"?`}\n${gt`Its schedules are deleted too. The chat stays. This cannot be undone.`}`;
     const confirmed =
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
@@ -230,7 +230,7 @@ export function BotEditor({
     const result = await deleteBot({ environmentId, input: { id: bot.id } });
     setBusy(false);
     if (result._tag === "Success") return onDeleted();
-    if (!isAtomCommandInterrupted(result)) fail(gt("Could not delete bot"), result);
+    if (!isAtomCommandInterrupted(result)) fail(gt`Could not delete bot`, result);
   };
 
   const handleHeaderAvatarFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -242,8 +242,8 @@ export function BotEditor({
       setDraft((current) => ({ ...current, avatar: dataUrl }));
     } catch (error) {
       reportBotFailure(
-        gt("Could not load image"),
-        error instanceof Error ? error.message : gt("Choose a PNG, JPG, WebP, or GIF image."),
+        gt`Could not load image`,
+        error instanceof Error ? error.message : gt`Choose a PNG, JPG, WebP, or GIF image.`,
       );
     }
   };
@@ -262,7 +262,7 @@ export function BotEditor({
         <button
           type="button"
           disabled={busy || !canEdit}
-          aria-label={gt("Change avatar image")}
+          aria-label={gt`Change avatar image`}
           onClick={() => avatarFileInputRef.current?.click()}
           className="group relative inline-flex shrink-0 cursor-pointer rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default"
         >
@@ -299,7 +299,7 @@ export function BotEditor({
               <>
                 <span aria-hidden>·</span>
                 <span className="shrink-0 font-medium text-foreground/80">
-                  {gt("Unsaved changes")}
+                  {gt`Unsaved changes`}
                 </span>
               </>
             ) : null}
@@ -328,7 +328,7 @@ export function BotEditor({
             size="icon-sm"
             variant="ghost-destructive"
             disabled={busy || !canEdit}
-            aria-label={gt("Delete bot")}
+            aria-label={gt`Delete bot`}
             onClick={() => void remove()}
           >
             <Trash2Icon />
@@ -337,7 +337,7 @@ export function BotEditor({
       </div>
 
       <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-5">
-        <BotField label={gt("Name")} htmlFor="bot-name">
+        <BotField label={gt`Name`} htmlFor="bot-name">
           <Input
             id="bot-name"
             maxLength={BOT_NAME_MAX_LENGTH}
@@ -345,7 +345,7 @@ export function BotEditor({
             onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
           />
         </BotField>
-        <BotField label={gt("Avatar")}>
+        <BotField label={gt`Avatar`}>
           <BotAvatarPicker
             value={avatar}
             fallbackSeed={bot.id}
@@ -353,7 +353,7 @@ export function BotEditor({
             onChange={(next) => setDraft((current) => ({ ...current, avatar: next }))}
           />
         </BotField>
-        <BotField label={gt("Who it is and what it does")} htmlFor="bot-persona">
+        <BotField label={gt`Who it is and what it does`} htmlFor="bot-persona">
           <Textarea
             id="bot-persona"
             size="lg"
@@ -364,12 +364,12 @@ export function BotEditor({
             }
           />
         </BotField>
-        <BotField label={gt("Notes")} htmlFor="bot-notes">
+        <BotField label={gt`Notes`} htmlFor="bot-notes">
           <Textarea
             id="bot-notes"
             size="lg"
             maxLength={BOT_NOTES_MAX_LENGTH}
-            placeholder={gt("The bot writes here to remember things between wakes.")}
+            placeholder={gt`The bot writes here to remember things between wakes.`}
             value={notes}
             onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
           />
@@ -401,7 +401,7 @@ export function BotEditor({
             <Switch
               checked={isOrchestrator}
               disabled={busy || !canEdit}
-              aria-label={gt("Chief Orchestrator")}
+              aria-label={gt`Chief Orchestrator`}
               onCheckedChange={(checked) =>
                 setDraft((current) => ({
                   ...current,
@@ -429,7 +429,7 @@ export function BotEditor({
               <Switch
                 checked={orchestratorAutoApprove}
                 disabled={busy || !canEdit}
-                aria-label={gt("Auto-approve subordinate bots")}
+                aria-label={gt`Auto-approve subordinate bots`}
                 onCheckedChange={(checked) =>
                   setDraft((current) => ({ ...current, orchestratorAutoApprove: checked }))
                 }
@@ -528,7 +528,7 @@ function BotProactiveSection({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not save proactive settings"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not save proactive settings`, squashAtomCommandFailure(result));
     }
   };
 
@@ -542,10 +542,10 @@ function BotProactiveSection({
       focusPrompt.trim() !== (stored?.focusPrompt ?? "").trim());
 
   const intervalLabel = (minutes: BotProactiveIntervalMinutes) => {
-    if (minutes === 30) return gt("Every 30m");
-    if (minutes === 60) return gt("Every 1h");
-    if (minutes === 240) return gt("Every 4h");
-    return gt("Daily");
+    if (minutes === 30) return gt`Every 30m`;
+    if (minutes === 60) return gt`Every 1h`;
+    if (minutes === 240) return gt`Every 4h`;
+    return gt`Daily`;
   };
 
   return (
@@ -565,7 +565,7 @@ function BotProactiveSection({
         <Switch
           checked={enabled}
           disabled={!canEdit || busy}
-          aria-label={gt("Enable proactive check-ins")}
+          aria-label={gt`Enable proactive check-ins`}
           onCheckedChange={(checked) => void saveProactive(checked)}
         />
       </div>
@@ -600,7 +600,7 @@ function BotProactiveSection({
               <Switch
                 checked={quietEnabled}
                 disabled={!canEdit || busy}
-                aria-label={gt("Quiet hours")}
+                aria-label={gt`Quiet hours`}
                 onCheckedChange={setQuietEnabled}
               />
               <span className="text-xs font-medium text-foreground">
@@ -617,7 +617,7 @@ function BotProactiveSection({
                   className="w-16"
                   value={quietStart}
                   disabled={!canEdit || busy}
-                  aria-label={gt("Quiet hours start")}
+                  aria-label={gt`Quiet hours start`}
                   onChange={(event) => setQuietStart(event.target.value)}
                 />
                 <span>:00</span>
@@ -630,7 +630,7 @@ function BotProactiveSection({
                   className="w-16"
                   value={quietEnd}
                   disabled={!canEdit || busy}
-                  aria-label={gt("Quiet hours end")}
+                  aria-label={gt`Quiet hours end`}
                   onChange={(event) => setQuietEnd(event.target.value)}
                 />
                 <span>:00</span>
@@ -647,7 +647,7 @@ function BotProactiveSection({
               size="sm"
               value={focusPrompt}
               disabled={!canEdit || busy}
-              placeholder={gt("Urgent client emails, upcoming meetings, pending replies")}
+              placeholder={gt`Urgent client emails, upcoming meetings, pending replies`}
               onChange={(event) => setFocusPrompt(event.target.value)}
             />
           </div>
@@ -855,7 +855,7 @@ function BotTriggerRow({
   const act = async (action: "toggle" | "delete") => {
     if (busy) return;
     if (action === "delete") {
-      const message = `${gt('Delete "{title}"?', { title: task.title })}\n${gt("This cannot be undone.")}`;
+      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
       const confirmed =
         (await requestConfirmDialog(message, { variant: "destructive" })) ??
         window.confirm(message);
@@ -868,7 +868,7 @@ function BotTriggerRow({
         : await remove({ environmentId, input: { id: task.id } });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not update trigger"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not update trigger`, squashAtomCommandFailure(result));
     }
   };
   return (
@@ -886,15 +886,15 @@ function BotTriggerRow({
           )}{" "}
           ·{" "}
           {!task.enabled ? (
-            gt("Paused", { $context: "bot status, it does not wake" })
+            gt({ context: "bot status, it does not wake" })`Paused`
           ) : isWebhook ? (
-            gt("Listening")
+            gt`Listening`
           ) : task.nextRunAt ? (
             <T>
               Next run <ScheduledRelativeLabel value={task.nextRunAt} />
             </T>
           ) : (
-            gt("Not scheduled")
+            gt`Not scheduled`
           )}
         </p>
       </div>
@@ -906,15 +906,15 @@ function BotTriggerRow({
             onClick={() => copyToClipboard(resolvedWebhook.address)}
           >
             {isCopied ? <CheckIcon /> : <CopyIcon />}
-            {isCopied ? gt("Copied") : gt("Copy URL")}
+            {isCopied ? gt`Copied` : gt`Copy URL`}
           </Button>
         ) : isWebhook ? (
-          <Badge variant="outline">{gt("Webhook")}</Badge>
+          <Badge variant="outline">{gt`Webhook`}</Badge>
         ) : null}
         <Switch
           checked={task.enabled}
           disabled={busy || !canEdit}
-          aria-label={gt("Enable {title}", { title: task.title })}
+          aria-label={gt`Enable ${{ title: task.title }}`}
           onCheckedChange={() => void act("toggle")}
         />
         <Menu>
@@ -924,7 +924,7 @@ function BotTriggerRow({
                 size="icon-sm"
                 variant="ghost"
                 disabled={busy || !canEdit}
-                aria-label={gt("Actions for {title}", { title: task.title })}
+                aria-label={gt`Actions for ${{ title: task.title }}`}
               />
             }
           >
@@ -949,7 +949,7 @@ function BotTriggerRow({
 
 function skillSourceBadge(source: string | undefined, gt: ReturnType<typeof useGT>): string | null {
   if (!source) return null;
-  if (source.startsWith("local:")) return gt("Local");
+  if (source.startsWith("local:")) return gt`Local`;
   if (source.startsWith("github:") || source.includes("github.com")) return "GitHub";
   if (source.startsWith("skills.sh")) return "skills.sh";
   try {
@@ -989,13 +989,13 @@ function BotSkills({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not update skill"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not update skill`, squashAtomCommandFailure(result));
     }
   };
 
   const handleDelete = async (skill: BotSkillSummary) => {
     if (busy) return;
-    const message = `${gt('Remove skill "{name}"?', { name: skill.name })}\n${gt("This bot will no longer have access to these instructions.")}`;
+    const message = `${gt`Remove skill "${{ name: skill.name }}"?`}\n${gt`This bot will no longer have access to these instructions.`}`;
     const confirmed =
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
@@ -1006,7 +1006,7 @@ function BotSkills({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not remove skill"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not remove skill`, squashAtomCommandFailure(result));
     }
   };
 
@@ -1053,14 +1053,14 @@ function BotSkills({
                     ) : null}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
-                    {skill.description || gt("Custom instructions")}
+                    {skill.description || gt`Custom instructions`}
                   </p>
                 </div>
                 <div className="-me-1.5 flex shrink-0 items-center gap-2">
                   <Switch
                     checked={skill.enabled}
                     disabled={!canEdit || busy}
-                    aria-label={gt("Enable {name}", { name: skill.name })}
+                    aria-label={gt`Enable ${{ name: skill.name }}`}
                     onCheckedChange={() => void handleToggle(skill)}
                   />
                   <Menu>
@@ -1070,7 +1070,7 @@ function BotSkills({
                           size="icon-sm"
                           variant="ghost"
                           disabled={!canEdit || busy}
-                          aria-label={gt("Actions for {name}", { name: skill.name })}
+                          aria-label={gt`Actions for ${{ name: skill.name }}`}
                         />
                       }
                     >
@@ -1227,7 +1227,7 @@ function BotIntegrations({
     setBusy(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        reportBotFailure(gt("Could not save integration"), squashAtomCommandFailure(result));
+        reportBotFailure(gt`Could not save integration`, squashAtomCommandFailure(result));
       }
       return false;
     }
@@ -1253,7 +1253,7 @@ function BotIntegrations({
 
   const handleDelete = async (target: BotMcpServer) => {
     if (busy) return;
-    const message = `${gt('Remove "{name}"?', { name: target.name })}\n${gt("This bot will no longer be able to call its tools.")}`;
+    const message = `${gt`Remove "${{ name: target.name }}"?`}\n${gt`This bot will no longer be able to call its tools.`}`;
     const confirmed =
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
     if (!confirmed) return;
@@ -1293,7 +1293,7 @@ function BotIntegrations({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not update Telegram channel"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not update Telegram channel`, squashAtomCommandFailure(result));
     }
   };
 
@@ -1311,7 +1311,7 @@ function BotIntegrations({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not update webhook"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not update webhook`, squashAtomCommandFailure(result));
     }
   };
 
@@ -1328,7 +1328,7 @@ function BotIntegrations({
     });
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportBotFailure(gt("Could not update Google Meet"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Could not update Google Meet`, squashAtomCommandFailure(result));
     }
   };
 
@@ -1378,9 +1378,7 @@ function BotIntegrations({
                 ) : selectedToolkits.length === 0 ? (
                   <T>All connected apps enabled</T>
                 ) : (
-                  gt("Limited to {apps}", {
-                    apps: selectedToolkits.map(formatComposioToolkitLabel).join(", "),
-                  })
+                  gt`Limited to ${{ apps: selectedToolkits.map(formatComposioToolkitLabel).join(", ") }}`
                 )}
               </p>
             </div>
@@ -1398,7 +1396,7 @@ function BotIntegrations({
                 <Switch
                   checked={composioEnabled}
                   disabled={!canEdit || busy}
-                  aria-label={gt("Enable Composio for this bot")}
+                  aria-label={gt`Enable Composio for this bot`}
                   onCheckedChange={() => void handleToggleComposio()}
                 />
               ) : null}
@@ -1456,19 +1454,14 @@ function BotIntegrations({
                 <T>Chat from your phone and receive schedule or webhook replies.</T>
               ) : !telegram.enabled ? (
                 telegram.botUsername ? (
-                  gt("@{username} · paused", { username: telegram.botUsername })
+                  gt`@${{ username: telegram.botUsername }} · paused`
                 ) : (
                   <T>Paused</T>
                 )
               ) : telegram.chatId ? (
-                gt("@{username} · Paired with {chat}", {
-                  username: telegram.botUsername ?? "bot",
-                  chat: telegram.chatLabel ?? telegram.chatId,
-                })
+                gt`@${{ username: telegram.botUsername ?? "bot" }} · Paired with ${{ chat: telegram.chatLabel ?? telegram.chatId }}`
               ) : (
-                gt("@{username} · Send /start in Telegram to pair", {
-                  username: telegram.botUsername ?? "bot",
-                })
+                gt`@${{ username: telegram.botUsername ?? "bot" }} · Send /start in Telegram to pair`
               )}
             </p>
           </div>
@@ -1486,7 +1479,7 @@ function BotIntegrations({
               <Switch
                 checked={telegram.enabled}
                 disabled={!canEdit || busy}
-                aria-label={gt("Enable Telegram for this bot")}
+                aria-label={gt`Enable Telegram for this bot`}
                 onCheckedChange={() => void handleToggleTelegram()}
               />
             ) : null}
@@ -1507,12 +1500,9 @@ function BotIntegrations({
               {!outboundWebhook?.hasUrl ? (
                 <T>Post replies to Slack, Discord, or any HTTP webhook.</T>
               ) : !outboundWebhook.enabled ? (
-                gt("{host} · paused", { host: outboundWebhook.hostLabel ?? "webhook" })
+                gt`${{ host: outboundWebhook.hostLabel ?? "webhook" }} · paused`
               ) : (
-                gt("{format} · {host}", {
-                  format: formatOutboundWebhookFormatLabel(outboundWebhook.format, gt),
-                  host: outboundWebhook.hostLabel ?? "webhook",
-                })
+                gt`${{ format: formatOutboundWebhookFormatLabel(outboundWebhook.format, gt) }} · ${{ host: outboundWebhook.hostLabel ?? "webhook" }}`
               )}
             </p>
           </div>
@@ -1530,7 +1520,7 @@ function BotIntegrations({
               <Switch
                 checked={outboundWebhook.enabled}
                 disabled={!canEdit || busy}
-                aria-label={gt("Enable notifications webhook for this bot")}
+                aria-label={gt`Enable notifications webhook for this bot`}
                 onCheckedChange={() => void handleToggleOutboundWebhook()}
               />
             ) : null}
@@ -1559,20 +1549,13 @@ function BotIntegrations({
               {!meetingConfigured ? (
                 <T>Join Google Meet calls automatically and summarize transcripts.</T>
               ) : activeMeeting ? (
-                gt("{status} · {code}", {
-                  status: formatMeetingStatusLabel(activeMeeting.status, gt),
-                  code: activeMeeting.meetCode,
-                })
+                gt`${{ status: formatMeetingStatusLabel(activeMeeting.status, gt) }} · ${{ code: activeMeeting.meetCode }}`
               ) : !meetingEnabled ? (
                 <T>Provider connected · off for this bot</T>
               ) : meeting?.autoJoinDesktop ? (
-                gt("Auto-join on desktop · {provider}", {
-                  provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall"),
-                })
+                gt`Auto-join on desktop · ${{ provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall") }}`
               ) : (
-                gt("Manual join · {provider}", {
-                  provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall"),
-                })
+                gt`Manual join · ${{ provider: formatMeetingProviderLabel(meetingConfig?.provider ?? "recall") }}`
               )}
             </p>
           </div>
@@ -1590,7 +1573,7 @@ function BotIntegrations({
               <Switch
                 checked={meetingEnabled}
                 disabled={!canEdit || busy}
-                aria-label={gt("Enable Google Meet for this bot")}
+                aria-label={gt`Enable Google Meet for this bot`}
                 onCheckedChange={() => void handleToggleMeeting()}
               />
             ) : null}
@@ -1707,11 +1690,11 @@ function BotIntegrationRow({
     }
     if (!isAtomCommandInterrupted(result)) {
       setToolCount(null);
-      reportBotFailure(gt("Connection failed"), squashAtomCommandFailure(result));
+      reportBotFailure(gt`Connection failed`, squashAtomCommandFailure(result));
     }
   };
 
-  const kindLabel = server.kind === "composio" ? gt("Composio") : gt("MCP");
+  const kindLabel = server.kind === "composio" ? gt`Composio` : gt`MCP`;
   const showKindPrefix = server.name.trim().toLowerCase() !== kindLabel.trim().toLowerCase();
 
   return (
@@ -1721,18 +1704,18 @@ function BotIntegrationRow({
         <p className="truncate text-xs text-muted-foreground tabular-nums">
           {showKindPrefix ? `${kindLabel} · ` : ""}
           {mcpHostLabel(server.url)}
-          {toolCount !== null ? ` · ${gt("{count} tools", { count: toolCount })}` : ""}
+          {toolCount !== null ? ` · ${gt`${{ count: toolCount }} tools`}` : ""}
         </p>
       </div>
       <div className="-me-1.5 flex shrink-0 items-center gap-2">
         <Button size="xs" variant="ghost-muted" disabled={testing} onClick={() => void runTest()}>
           <PlugIcon />
-          {testing ? gt("Testing…") : gt("Test")}
+          {testing ? gt`Testing…` : gt`Test`}
         </Button>
         <Switch
           checked={server.enabled}
           disabled={disabled}
-          aria-label={gt("Enable {name}", { name: server.name })}
+          aria-label={gt`Enable ${{ name: server.name }}`}
           onCheckedChange={onToggle}
         />
         <Menu>
@@ -1742,7 +1725,7 @@ function BotIntegrationRow({
                 size="icon-sm"
                 variant="ghost"
                 disabled={disabled}
-                aria-label={gt("Actions for {name}", { name: server.name })}
+                aria-label={gt`Actions for ${{ name: server.name }}`}
               />
             }
           >

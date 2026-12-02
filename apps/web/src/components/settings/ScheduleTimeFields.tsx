@@ -1,4 +1,4 @@
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import { Input } from "../ui/input";
@@ -8,13 +8,13 @@ import { type DraftState, weekdayShortLabel } from "./scheduledTasksSettings.log
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_SHORT = [
-  msg("Su", { $context: "two-letter Sunday" }),
-  msg("Mo", { $context: "two-letter Monday" }),
-  msg("Tu", { $context: "two-letter Tuesday" }),
-  msg("We", { $context: "two-letter Wednesday" }),
-  msg("Th", { $context: "two-letter Thursday" }),
-  msg("Fr", { $context: "two-letter Friday" }),
-  msg("Sa", { $context: "two-letter Saturday" }),
+  msg({ context: "two-letter Sunday" })`Su`,
+  msg({ context: "two-letter Monday" })`Mo`,
+  msg({ context: "two-letter Tuesday" })`Tu`,
+  msg({ context: "two-letter Wednesday" })`We`,
+  msg({ context: "two-letter Thursday" })`Th`,
+  msg({ context: "two-letter Friday" })`Fr`,
+  msg({ context: "two-letter Saturday" })`Sa`,
 ] as const;
 
 export function Field({
@@ -104,7 +104,7 @@ export function ScheduleTimeFields({
           multiple
           variant="outline"
           size="sm"
-          aria-label={gt("Days to run")}
+          aria-label={gt`Days to run`}
           value={[...draft.weekdays].map(String)}
           onValueChange={(values) => {
             if (values.length === 0) return;
@@ -138,9 +138,13 @@ export function ScheduleTimeFields({
         }
       />
       <span className="text-xs text-muted-foreground">
-        {gt("{count, plural, one {minute} other {minutes}}", {
-          count: Number(draft.intervalMinutes),
-        })}
+        {gt`${plural(
+          { count: Number(draft.intervalMinutes) },
+          {
+            one: "minute",
+            other: "minutes",
+          },
+        )}`}
       </span>
     </div>
   );

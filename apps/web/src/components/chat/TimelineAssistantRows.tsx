@@ -445,7 +445,7 @@ function BotBubbleQuoteButton({
             size="xs"
             variant="ghost-muted"
             onClick={(event) => quote(event.currentTarget)}
-            aria-label={gt("Quote this message")}
+            aria-label={gt`Quote this message`}
           />
         }
         label={

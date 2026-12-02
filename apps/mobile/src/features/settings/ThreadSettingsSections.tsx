@@ -62,13 +62,11 @@ export function SettingsLabsRouteScreen() {
           description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
         />
         <MachineBetaSection
-          title={gt("Bots")}
+          title={gt`Bots`}
           icon="person.2"
           capability="bots"
           setting="botsEnabled"
-          description={gt(
-            "Named assistants with their own chat and notes that wake on a schedule or webhook. Turn it on for each machine. While off, bots stay hidden and their triggers do nothing.",
-          )}
+          description={gt`Named assistants with their own chat and notes that wake on a schedule or webhook. Turn it on for each machine. While off, bots stay hidden and their triggers do nothing.`}
         />
         <AgentFeedbackSection />
       </ScrollView>

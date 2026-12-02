@@ -109,7 +109,7 @@ function SelectRow(props: {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("{label}, {value}", { label: props.label, value: props.value })}
+        accessibilityLabel={gt`${{ label: props.label }}, ${{ value: props.value }}`}
         className={
           props.borderTop
             ? "min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
@@ -190,13 +190,13 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
       return;
     }
     if (saving) {
-      Dialog.alert(gt("Saving bot"), gt("Wait for the bot to finish saving before leaving."));
+      Dialog.alert(gt`Saving bot`, gt`Wait for the bot to finish saving before leaving.`);
       return;
     }
-    Dialog.alert(gt("Discard changes?"), gt("Your unsaved changes will be lost."), [
-      { text: gt("Keep editing"), style: "cancel" },
+    Dialog.alert(gt`Discard changes?`, gt`Your unsaved changes will be lost.`, [
+      { text: gt`Keep editing`, style: "cancel" },
       {
-        text: gt("Discard changes"),
+        text: gt`Discard changes`,
         style: "destructive",
         onPress: () => navigation.dispatch(data.action),
       },
@@ -216,10 +216,10 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
     const problem = botDraftProblem(draft);
     if (problem !== null) {
       Dialog.alert(
-        gt("Incomplete bot"),
+        gt`Incomplete bot`,
         problem === "tooLong"
-          ? gt("A name, persona or notes field is too long.")
-          : gt("Add a name and a model."),
+          ? gt`A name, persona or notes field is too long.`
+          : gt`Add a name and a model.`,
       );
       return;
     }
@@ -233,7 +233,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
     const result = await upsert({ environmentId, input });
     setSaving(false);
     if (result._tag === "Failure") {
-      failure(gt("Could not save bot"), result);
+      failure(gt`Could not save bot`, result);
       return;
     }
     saved.current = true;
@@ -246,7 +246,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
     const result = await wake({ environmentId, input: { id: bot.id } });
     setBusy(false);
     if (result._tag === "Failure") {
-      failure(gt("Could not open chat"), result);
+      failure(gt`Could not open chat`, result);
       return;
     }
     selectDetail({
@@ -260,30 +260,26 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
 
   const confirmDelete = () => {
     if (!bot) return;
-    Dialog.alert(
-      gt("Delete bot?"),
-      gt("{name} and its triggers will be removed.", { name: bot.name }),
-      [
-        { text: gt("Cancel"), style: "cancel" },
-        {
-          text: gt("Delete"),
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setBusy(true);
-              const result = await remove({ environmentId, input: { id: bot.id } });
-              setBusy(false);
-              if (result._tag === "Failure") {
-                failure(gt("Could not delete bot"), result);
-                return;
-              }
-              saved.current = true;
-              if (navigation.isFocused()) navigation.goBack();
-            })();
-          },
+    Dialog.alert(gt`Delete bot?`, gt`${{ name: bot.name }} and its triggers will be removed.`, [
+      { text: gt`Cancel`, style: "cancel" },
+      {
+        text: gt`Delete`,
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            setBusy(true);
+            const result = await remove({ environmentId, input: { id: bot.id } });
+            setBusy(false);
+            if (result._tag === "Failure") {
+              failure(gt`Could not delete bot`, result);
+              return;
+            }
+            saved.current = true;
+            if (navigation.isFocused()) navigation.goBack();
+          })();
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const modelOptions = buildModelOptions(config, null, undefined, null);
@@ -295,12 +291,12 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
         option.selection.model === selectedModel?.model,
     )?.label ??
     selectedModel?.model ??
-    (modelOptions.length ? gt("Choose model") : gt("No models available"));
+    (modelOptions.length ? gt`Choose model` : gt`No models available`);
   const triggers = botId === null ? [] : botTriggers(tasks.data?.tasks ?? [], botId);
 
   return (
     <SettingsScreen
-      title={botId === null ? gt("New bot") : gt("Edit bot")}
+      title={botId === null ? gt`New bot` : gt`Edit bot`}
       guardBack={hasChanges || saving}
     >
       <ScrollView
@@ -314,23 +310,23 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
       >
         {draft === null ? (
           <Text className="px-2 text-base text-foreground-muted">
-            {loading ? gt("Loading bot…") : gt("This bot no longer exists.")}
+            {loading ? gt`Loading bot…` : gt`This bot no longer exists.`}
           </Text>
         ) : (
           <View className="gap-5" pointerEvents={saving ? "none" : "auto"}>
             <SettingsSection>
               <TextField
-                label={gt("Name")}
+                label={gt`Name`}
                 value={draft.name}
                 maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={gt("Issue triager")}
+                placeholder={gt`Issue triager`}
                 disabled={saving}
                 onChange={(name) => edit({ name })}
               />
               <TextField
                 borderTop
                 multiline
-                label={gt("Who it is and what it does")}
+                label={gt`Who it is and what it does`}
                 value={draft.persona}
                 maxLength={BOT_PERSONA_MAX_LENGTH}
                 disabled={saving}
@@ -339,18 +335,18 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
               <TextField
                 borderTop
                 multiline
-                label={gt("Notes")}
+                label={gt`Notes`}
                 value={draft.notes}
                 maxLength={BOT_NOTES_MAX_LENGTH}
-                placeholder={gt("The bot keeps its own memory here.")}
+                placeholder={gt`The bot keeps its own memory here.`}
                 disabled={saving}
                 onChange={(notes) => edit({ notes })}
               />
             </SettingsSection>
-            <SettingsSection title={gt("Model")}>
+            <SettingsSection title={gt`Model`}>
               <SelectRow
-                label={gt("Avatar")}
-                value={`${mobileBotAvatarMeta(draft.avatar, gt("Custom")).emoji} ${mobileBotAvatarMeta(draft.avatar, gt("Custom")).label}`}
+                label={gt`Avatar`}
+                value={`${mobileBotAvatarMeta(draft.avatar, gt`Custom`).emoji} ${mobileBotAvatarMeta(draft.avatar, gt`Custom`).label}`}
                 actions={BOT_AVATAR_IDS.map((avatarId) => ({
                   id: avatarId,
                   title: `${BOT_AVATAR_META[avatarId].emoji} ${BOT_AVATAR_META[avatarId].label}`,
@@ -360,7 +356,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
               />
               <SelectRow
                 borderTop
-                label={gt("Model")}
+                label={gt`Model`}
                 value={modelLabel}
                 actions={modelOptions.map((option) => ({
                   id: option.key,
@@ -379,17 +375,17 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
               />
               <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
                 <Text textRole="body" className="min-w-0 flex-1 text-foreground">
-                  {gt("Enabled", { $context: "switch label, whether the bot is active" })}
+                  {gt({ context: "switch label, whether the bot is active" })`Enabled`}
                 </Text>
                 <ThemedSwitch
-                  accessibilityLabel={gt("Bot enabled")}
+                  accessibilityLabel={gt`Bot enabled`}
                   value={draft.enabled}
                   onValueChange={(enabled) => edit({ enabled })}
                 />
               </View>
             </SettingsSection>
             {bot ? (
-              <SettingsSection title={gt("Triggers")}>
+              <SettingsSection title={gt`Triggers`}>
                 {triggers.length === 0 ? (
                   <Text className="p-4 text-base text-foreground-muted">
                     <T>No triggers yet.</T>
@@ -410,14 +406,14 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
                       <Text className="text-sm text-foreground-muted" numberOfLines={2}>
                         {task.enabled
                           ? describeScheduledTaskSchedule(task, tasks.data?.timeZone, m, locale)
-                          : gt("{schedule} · Paused", {
+                          : gt`${{
                               schedule: describeScheduledTaskSchedule(
                                 task,
                                 tasks.data?.timeZone,
                                 m,
                                 locale,
                               ),
-                            })}
+                            }} · Paused`}
                       </Text>
                     </View>
                   ))
@@ -431,7 +427,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
               <Button
                 tone="primary"
                 fullWidth
-                label={botId === null ? gt("Create bot") : gt("Save")}
+                label={botId === null ? gt`Create bot` : gt`Save`}
                 loading={saving}
                 disabled={!canOperate || (botId !== null && !hasChanges)}
                 onPress={() => void save()}
@@ -441,7 +437,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
                   <Button
                     fullWidth
                     icon="bubble.left"
-                    label={gt("Open chat")}
+                    label={gt`Open chat`}
                     loading={busy}
                     disabled={!canOperate || !bot.enabled || hasChanges}
                     onPress={() => void openChat()}
@@ -449,7 +445,7 @@ export function SettingsBotEditRouteScreen({ route }: StaticScreenProps<BotEdito
                   <Button
                     tone="danger"
                     fullWidth
-                    label={gt("Delete bot")}
+                    label={gt`Delete bot`}
                     disabled={!canOperate || busy}
                     onPress={confirmDelete}
                   />

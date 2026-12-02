@@ -95,11 +95,11 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
               render={
                 <SidebarMenuButton
                   size="icon-xs"
-                  aria-label={gt("New bot")}
+                  aria-label={gt`New bot`}
                   onClick={() => setCreating(true)}
                 />
               }
-              label={gt("New bot")}
+              label={gt`New bot`}
             >
               <PlusIcon aria-hidden className="size-3 stroke-2" />
             </SharedTooltipTrigger>
@@ -107,7 +107,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection() {
         ) : null}
       </div>
       {hasVisibleRows ? (
-        <ul id={listId} className="mt-0.5 flex flex-col gap-0.5" aria-label={gt("Bots")}>
+        <ul id={listId} className="mt-0.5 flex flex-col gap-0.5" aria-label={gt`Bots`}>
           {showEmptyCta ? (
             <li>
               <button
@@ -201,7 +201,7 @@ function SidebarBotRow({
       if (result._tag === "Failure") {
         setOpening(false);
         if (!isAtomCommandInterrupted(result)) {
-          reportBotFailure(gt("Could not open the chat"), squashAtomCommandFailure(result));
+          reportBotFailure(gt`Could not open the chat`, squashAtomCommandFailure(result));
         }
         return;
       }
@@ -272,14 +272,14 @@ function SidebarBotRow({
             <SidebarMenuButton
               size="icon-xs"
               isActive={isSettingsActive}
-              aria-label={gt("Configure {name}", { name: bot.name })}
+              aria-label={gt`Configure ${{ name: bot.name }}`}
               onClick={() => {
                 onNavigate();
                 void navigate({ to: "/bots", search: { env: environmentId, bot: bot.id } });
               }}
             />
           }
-          label={gt("Configure {name}", { name: bot.name })}
+          label={gt`Configure ${{ name: bot.name }}`}
         >
           <Settings2Icon aria-hidden />
         </SharedTooltipTrigger>

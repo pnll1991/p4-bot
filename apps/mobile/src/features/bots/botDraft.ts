@@ -159,9 +159,9 @@ export function botStatusLine(
   now: number,
   resolve: MessageResolver = m,
 ): string {
-  if (!bot.enabled) return resolve(msg("Paused"));
-  if (bot.lastWokeAt === null) return resolve(msg("Never woken"));
-  return resolve(msg("Woke {time} ago", { time: relativeTime(bot.lastWokeAt, now, resolve) }));
+  if (!bot.enabled) return resolve(msg`Paused`);
+  if (bot.lastWokeAt === null) return resolve(msg`Never woken`);
+  return resolve(msg`Woke ${{ time: relativeTime(bot.lastWokeAt, now, resolve) }} ago`);
 }
 
 /** Scheduled tasks that are not a bot's triggers: the plain scheduled-tasks list shows only these. */
