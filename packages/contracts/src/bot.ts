@@ -388,6 +388,7 @@ export const BotTelegramChannel = Schema.Struct({
   botUsername: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   chatId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   chatLabel: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  pairingCode: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(32))),
   notifyOnWakes: Schema.Boolean,
 });
 export type BotTelegramChannel = typeof BotTelegramChannel.Type;

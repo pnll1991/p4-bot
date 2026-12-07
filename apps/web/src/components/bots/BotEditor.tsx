@@ -407,7 +407,7 @@ export function BotEditor({
                   ...current,
                   isOrchestrator: checked,
                   orchestratorAutoApprove: checked
-                    ? (current.orchestratorAutoApprove ?? true)
+                    ? (current.orchestratorAutoApprove ?? bot.orchestratorAutoApprove ?? false)
                     : false,
                 }))
               }

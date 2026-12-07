@@ -154,18 +154,94 @@ async function resolveHyprlandEnv(): Promise<NodeJS.ProcessEnv> {
   return process.env;
 }
 
-function collectSwayTitles(node: unknown, out: Array<string>): void {
+const KNOWN_BROWSER_CLASS_REGEX =
+  /(?:^|[^a-z0-9])(?:chromium|chrome|brave|firefox|zen|vivaldi|microsoft-edge)(?:$|[^a-z0-9])/i;
+const KNOWN_BROWSER_TITLE_SUFFIX_REGEX =
+  /(?:[-–—]\s*)(?:chromium|google\s+chrome|chrome|brave|mozilla\s+firefox|firefox|zen(?:\s+browser)?|vivaldi|microsoft\s+edge)\s*$/i;
+
+export function isKnownBrowserWindow(meta: {
+  readonly appClass?: string | null | undefined;
+  readonly initialClass?: string | null | undefined;
+  readonly appId?: string | null | undefined;
+  readonly instance?: string | null | undefined;
+  readonly title?: string | null | undefined;
+}): boolean {
+  const identifiers = [meta.appClass, meta.initialClass, meta.appId, meta.instance]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .filter((value) => value.length > 0);
+  if (identifiers.length > 0) {
+    return identifiers.some((id) => KNOWN_BROWSER_CLASS_REGEX.test(id));
+  }
+  const title = typeof meta.title === "string" ? meta.title.trim() : "";
+  return title.length > 0 && KNOWN_BROWSER_TITLE_SUFFIX_REGEX.test(title);
+}
+
+export function filterHyprlandBrowserTitles(clients: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(clients)) return [];
+  const out: Array<string> = [];
+  for (const item of clients) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const title = typeof record.title === "string" ? record.title.trim() : "";
+    if (!title) continue;
+    const appClass = typeof record.class === "string" ? record.class : "";
+    const initialClass = typeof record.initialClass === "string" ? record.initialClass : "";
+    if (!appClass && !initialClass) continue;
+    if (isKnownBrowserWindow({ appClass, initialClass, title })) {
+      out.push(title);
+    }
+  }
+  return out;
+}
+
+export function collectSwayBrowserTitles(node: unknown, out: Array<string>): void {
   if (!node || typeof node !== "object") return;
   const record = node as Record<string, unknown>;
-  if (typeof record.name === "string" && record.name.trim()) {
+  const appId = typeof record.app_id === "string" ? record.app_id : undefined;
+  const winProps =
+    record.window_properties && typeof record.window_properties === "object"
+      ? (record.window_properties as Record<string, unknown>)
+      : null;
+  const appClass = typeof winProps?.class === "string" ? winProps.class : undefined;
+  const instance = typeof winProps?.instance === "string" ? winProps.instance : undefined;
+  const hasWindowIdentity = Boolean(appId || appClass || instance);
+
+  if (
+    hasWindowIdentity &&
+    typeof record.name === "string" &&
+    record.name.trim() &&
+    isKnownBrowserWindow({ appId, appClass, instance, title: record.name })
+  ) {
     out.push(record.name);
   }
   if (Array.isArray(record.nodes)) {
-    for (const child of record.nodes) collectSwayTitles(child, out);
+    for (const child of record.nodes) collectSwayBrowserTitles(child, out);
   }
   if (Array.isArray(record.floating_nodes)) {
-    for (const child of record.floating_nodes) collectSwayTitles(child, out);
+    for (const child of record.floating_nodes) collectSwayBrowserTitles(child, out);
   }
+}
+
+export function parseWmctrlBrowserTitles(raw: string, withClassColumn: boolean): ReadonlyArray<string> {
+  const out: Array<string> = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (withClassColumn) {
+      // `wmctrl -lx` columns: <win_id> <desktop> <wm_class> <client_machine> <window_title...>
+      const match = /^\S+\s+\S+\s+(\S+)\s+\S+\s+(.+)$/.exec(trimmed);
+      if (!match?.[1] || !match[2]) continue;
+      if (isKnownBrowserWindow({ appClass: match[1], title: match[2] })) {
+        out.push(match[2].trim());
+      }
+    } else {
+      const title = trimmed.replace(/^\S+\s+\S+\s+\S+\s+/, "").trim();
+      if (title && isKnownBrowserWindow({ title })) {
+        out.push(title);
+      }
+    }
+  }
+  return out;
 }
 
 async function readDesktopWindowTitles(platform: NodeJS.Platform): Promise<ReadonlyArray<string>> {
@@ -176,12 +252,7 @@ async function readDesktopWindowTitles(platform: NodeJS.Platform): Promise<Reado
     const raw = await execFileStdout("hyprctl", ["clients", "-j"], hyprEnv);
     if (raw) {
       try {
-        const clients = JSON.parse(raw) as ReadonlyArray<{ readonly title?: string }>;
-        if (Array.isArray(clients)) {
-          return clients.flatMap((client) =>
-            typeof client?.title === "string" ? [client.title] : [],
-          );
-        }
+        return filterHyprlandBrowserTitles(JSON.parse(raw));
       } catch {
         // Ignore malformed output.
       }
@@ -193,7 +264,7 @@ async function readDesktopWindowTitles(platform: NodeJS.Platform): Promise<Reado
     if (raw) {
       try {
         const titles: Array<string> = [];
-        collectSwayTitles(JSON.parse(raw), titles);
+        collectSwayBrowserTitles(JSON.parse(raw), titles);
         return titles;
       } catch {
         // Ignore malformed output.
@@ -201,12 +272,14 @@ async function readDesktopWindowTitles(platform: NodeJS.Platform): Promise<Reado
     }
   }
 
+  const wmctrlWithClass = await execFileStdout("wmctrl", ["-lx"]);
+  if (wmctrlWithClass) {
+    return parseWmctrlBrowserTitles(wmctrlWithClass, true);
+  }
+
   const wmctrl = await execFileStdout("wmctrl", ["-l"]);
   if (wmctrl) {
-    return wmctrl
-      .split(/\r?\n/)
-      .map((line) => line.replace(/^\S+\s+\S+\s+\S+\s+/, "").trim())
-      .filter(Boolean);
+    return parseWmctrlBrowserTitles(wmctrl, false);
   }
 
   return [];

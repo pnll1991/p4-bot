@@ -46,6 +46,7 @@ interface ThreadState {
   readonly projectId: ProjectId;
   readonly archivedAt: string | null;
   readonly deletedAt: string | null;
+  readonly runtimeMode?: string;
 }
 
 const makeHarness = (options: { readonly botsEnabled?: boolean } = {}) =>
@@ -54,6 +55,7 @@ const makeHarness = (options: { readonly botsEnabled?: boolean } = {}) =>
     const sends = yield* Ref.make<ReadonlyArray<ThreadManagementService.ThreadManagementSendInput>>(
       [],
     );
+    const dispatches = yield* Ref.make<ReadonlyArray<unknown>>([]);
     const threads = yield* Ref.make<ReadonlyMap<string, ThreadState>>(new Map());
     const launched = yield* Ref.make(0);
     const layerBase = Layer.mergeAll(
@@ -71,6 +73,7 @@ const makeHarness = (options: { readonly botsEnabled?: boolean } = {}) =>
                 projectId: input.projectId,
                 archivedAt: null,
                 deletedAt: null,
+                runtimeMode: input.runtimeMode,
               }),
             );
             return { threadId } as never;
@@ -86,6 +89,29 @@ const makeHarness = (options: { readonly botsEnabled?: boolean } = {}) =>
           Ref.get(threads).pipe(Effect.map((all) => (all.get(threadId) ?? null) as never)),
         sendToThread: (input) =>
           Ref.update(sends, (all) => [...all, input]).pipe(Effect.as({} as never)),
+        dispatch: (command) =>
+          Effect.gen(function* () {
+            yield* Ref.update(dispatches, (all) => [...all, command]);
+            if (
+              command &&
+              typeof command === "object" &&
+              (command as { type?: string }).type === "thread.runtime-mode.set"
+            ) {
+              const typed = command as {
+                threadId: ThreadId;
+                runtimeMode: string;
+              };
+              yield* Ref.update(threads, (all) => {
+                const prev = all.get(typed.threadId);
+                if (!prev) return all;
+                return new Map(all).set(typed.threadId, {
+                  ...prev,
+                  runtimeMode: typed.runtimeMode,
+                });
+              });
+            }
+            return {} as never;
+          }),
       }),
       Layer.mock(SecretRequests.SecretRequests)({}),
       NodeCrypto.layer,
@@ -94,7 +120,7 @@ const makeHarness = (options: { readonly botsEnabled?: boolean } = {}) =>
     const layer = ScheduledTaskService.layer.pipe(
       Layer.provideMerge(BotService.layer.pipe(Layer.provideMerge(layerBase))),
     );
-    return { launches, sends, threads, layer };
+    return { launches, sends, dispatches, threads, layer };
   });
 
 const wakeRequest = (name: string, prompt = "Check the release.") => ({
@@ -396,10 +422,11 @@ it.effect("bot tables live outside the upstream migration chain and upgrade v1 r
     assert.isFalse(botColumns.some((column) => column.name === "project_id"));
     assert.isFalse(botColumns.some((column) => column.name === "workspace_strategy_json"));
     assert.isTrue(botColumns.some((column) => column.name === "avatar"));
+    assert.isTrue(botColumns.some((column) => column.name === "created_by_bot_id"));
     const migrated = yield* sql<{ bot_id: string; notes: string }>`SELECT bot_id, notes FROM bots`;
     assert.deepEqual(migrated, [{ bot_id: "bot:legacy", notes: "kept note" }]);
     const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
-    assert.deepEqual(versions, [{ version: 13 }]);
+    assert.deepEqual(versions, [{ version: 14 }]);
 
     const taskColumns = yield* sql<{ name: string }>`PRAGMA table_info(scheduled_tasks)`;
     assert.isFalse(taskColumns.some((column) => column.name === "bot_id"));
@@ -882,6 +909,221 @@ it.effect(
         assert.isFalse(escalated.approved);
         assert.equal(escalated.status, "escalated");
         assert.equal(escalated.orchestratorBotId, promoted.id);
+      }).pipe(Effect.provide(harness.layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect(
+  "defaults orchestratorAutoApprove to false, syncs runtimeMode bidirectionally, restricts create_bot + Composio inheritance, caps causal DM hops, and cleans room members on delete",
+  () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* Effect.gen(function* () {
+        const bots = yield* BotService.BotService;
+
+        // 1. Non-orchestrator cannot call createBotForThread, and orchestratorAutoApprove defaults to false.
+        const worker = (yield* bots.upsert(
+          botInput({
+            name: "Worker",
+            runtimeMode: "approval-required",
+          }),
+        )).bot;
+        const wokeWorker = yield* bots.wake({ id: worker.id, prompt: "Boot" });
+        const deniedCreate = yield* bots
+          .createBotForThread({
+            fromThreadId: wokeWorker.threadId,
+            name: "Unauthorized Child",
+            persona: "Should fail.",
+          })
+          .pipe(Effect.flip);
+        assert.include(deniedCreate.message, "Chief Orchestrator");
+
+        // Promote Chief without specifying orchestratorAutoApprove -> defaults to false.
+        const chief = (yield* bots.upsert(
+          botInput({
+            name: "Chief",
+            isOrchestrator: true,
+            composioEnabled: true,
+            composioToolkits: ["gmail", "github"],
+          }),
+        )).bot;
+        assert.isTrue(chief.isOrchestrator);
+        assert.isUndefined(chief.orchestratorAutoApprove);
+        const wokeChief = yield* bots.wake({ id: chief.id, prompt: "Boot Chief" });
+
+        // Worker launched with approval-required; enabling orchestratorAutoApprove upgrades live thread to full-access,
+        // and disabling it syncs live thread back to approval-required!
+        assert.equal((yield* Ref.get(harness.threads)).get(wokeWorker.threadId)?.runtimeMode, "approval-required");
+        yield* bots.upsert(
+          botInput({
+            id: chief.id,
+            name: chief.name,
+            persona: chief.persona,
+            isOrchestrator: true,
+            orchestratorAutoApprove: true,
+            composioEnabled: true,
+            composioToolkits: ["gmail", "github"],
+          }),
+        );
+        assert.equal((yield* Ref.get(harness.threads)).get(wokeWorker.threadId)?.runtimeMode, "full-access");
+
+        yield* bots.upsert(
+          botInput({
+            id: chief.id,
+            name: chief.name,
+            persona: chief.persona,
+            isOrchestrator: true,
+            orchestratorAutoApprove: false,
+            composioEnabled: true,
+            composioToolkits: ["gmail", "github"],
+          }),
+        );
+        assert.equal((yield* Ref.get(harness.threads)).get(wokeWorker.threadId)?.runtimeMode, "approval-required");
+
+        // 2. Strict Composio inheritance on createBotForThread:
+        // Chief is restricted to ["gmail", "github"] -> child cannot request unrestricted [] or ["slack"].
+        const unrestrictedToolkitFail = yield* bots
+          .createBotForThread({
+            fromThreadId: wokeChief.threadId,
+            name: "Unrestricted Child",
+            persona: "Tries empty array.",
+            composioEnabled: true,
+            composioToolkits: [],
+          })
+          .pipe(Effect.flip);
+        assert.include(unrestrictedToolkitFail.message, "unrestricted");
+
+        const escalatedToolkit = yield* bots
+          .createBotForThread({
+            fromThreadId: wokeChief.threadId,
+            name: "Bad Child",
+            persona: "Tries Slack.",
+            composioEnabled: true,
+            composioToolkits: ["slack"],
+          })
+          .pipe(Effect.flip);
+        assert.include(escalatedToolkit.message, "slack");
+
+        // Omitting composioToolkits inherits creator's restricted toolkits rather than unrestricted [].
+        const inheritedChild = yield* bots.createBotForThread({
+          fromThreadId: wokeChief.threadId,
+          name: "Mail Helper",
+          persona: "Triages mail.",
+          composioEnabled: true,
+        });
+        assert.deepEqual(inheritedChild.bot.composioToolkits, ["gmail", "github"]);
+
+        // Disable Composio on Chief -> child cannot enable Composio.
+        yield* bots.upsert(
+          botInput({
+            id: chief.id,
+            name: chief.name,
+            persona: chief.persona,
+            isOrchestrator: true,
+            composioEnabled: false,
+          }),
+        );
+        const disabledComposioFail = yield* bots
+          .createBotForThread({
+            fromThreadId: wokeChief.threadId,
+            name: "No Composio Child",
+            persona: "Tries Composio.",
+            composioEnabled: true,
+          })
+          .pipe(Effect.flip);
+        assert.include(disabledComposioFail.message, "does not have Composio enabled");
+
+        // 3. Enforce MAX_AGENT_CREATED_BOTS (12) cap (1 already created above -> 11 more succeed, 13th fails).
+        for (let idx = 2; idx <= BotService.MAX_AGENT_CREATED_BOTS; idx += 1) {
+          yield* bots.createBotForThread({
+            fromThreadId: wokeChief.threadId,
+            name: `Helper ${idx}`,
+            persona: "Assists Chief.",
+          });
+        }
+        const capExceeded = yield* bots
+          .createBotForThread({
+            fromThreadId: wokeChief.threadId,
+            name: "Overflow Helper",
+            persona: "Too many.",
+          })
+          .pipe(Effect.flip);
+        assert.include(capExceeded.message, `maximum ${BotService.MAX_AGENT_CREATED_BOTS} bots`);
+
+        // 4. Causal chain hop limit (hopCount <= 4) across bot-to-bot DMs, resetting on owner wake.
+        const chainBots: Array<{ id: Bot["id"]; name: string; threadId: ThreadId }> = [];
+        for (let i = 0; i < 6; i += 1) {
+          const b = (yield* bots.upsert(botInput({ name: `Chain${i}` }))).bot;
+          const w = yield* bots.wake({ id: b.id, prompt: "Init" });
+          chainBots.push({ id: b.id, name: b.name, threadId: w.threadId });
+        }
+        for (let hop = 0; hop < BotService.BOT_DM_MAX_CAUSAL_HOPS; hop += 1) {
+          yield* bots.messageBotForThread({
+            fromThreadId: chainBots[hop]!.threadId,
+            targetBot: chainBots[hop + 1]!.name,
+            message: `Hop ${hop + 1}`,
+          });
+        }
+        const fifthHop = yield* bots
+          .messageBotForThread({
+            fromThreadId: chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS]!.threadId,
+            targetBot: chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS + 1]!.name,
+            message: "Hop 5 should stop",
+          })
+          .pipe(Effect.flip);
+        assert.include(fifthHop.message, "message chain limit");
+
+        // Owner wake resets causal hop count back to 0.
+        yield* bots.wake({
+          id: chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS]!.id,
+          prompt: "Owner reset",
+        });
+        const afterReset = yield* bots.messageBotForThread({
+          fromThreadId: chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS]!.threadId,
+          targetBot: chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS + 1]!.name,
+          message: "Fresh hop 1",
+        });
+        assert.equal(afterReset.targetBotId, chainBots[BotService.BOT_DM_MAX_CAUSAL_HOPS + 1]!.id);
+
+        // 5. Deleting a bot scrubs its botId from bot_rooms.member_bot_ids_json.
+        const { room } = yield* bots.upsertRoom({
+          name: "ops-room",
+          topic: "Ops",
+          memberBotIds: [worker.id, chief.id],
+        });
+        assert.deepEqual(room.memberBotIds, [worker.id, chief.id]);
+        yield* bots.delete({ id: worker.id });
+        const roomsAfterDelete = (yield* bots.list()).rooms ?? [];
+        const updatedRoom = roomsAfterDelete.find((r) => r.id === room.id);
+        assert.deepEqual(updatedRoom?.memberBotIds, [chief.id]);
+
+        // 6. Ephemeral Telegram pairingCode lifecycle: exposed while unpaired, cleared on pairTelegramChat.
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          INSERT INTO bot_telegram_channels (
+            bot_id, bot_token, bot_username, chat_id, chat_label,
+            pairing_code, pairing_created_at,
+            enabled, notify_on_wakes, last_update_id, updated_at
+          ) VALUES (
+            ${chief.id}, '123456:TEST_TOKEN', 'chief_bot', NULL, NULL,
+            NULL, NULL,
+            1, 1, 0, '2026-12-07T12:00:00.000Z'
+          )
+        `;
+        const ensured = yield* bots.ensureTelegramPairingCode(chief.id);
+        assert.isString(ensured.pairing_code);
+        assert.lengthOf(ensured.pairing_code!, 8);
+        assert.equal((yield* bots.find(chief.id))?.telegram?.pairingCode, ensured.pairing_code!);
+
+        yield* bots.pairTelegramChat({
+          botId: chief.id,
+          chatId: "99887766",
+          chatLabel: "@owner",
+          lastUpdateId: 42,
+        });
+        const pairedChief = yield* bots.find(chief.id);
+        assert.equal(pairedChief?.telegram?.chatId, "99887766");
+        assert.isUndefined(pairedChief?.telegram?.pairingCode);
       }).pipe(Effect.provide(harness.layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

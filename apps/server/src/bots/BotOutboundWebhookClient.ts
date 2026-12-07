@@ -5,6 +5,12 @@ import type {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import {
+  assertPublicUrlSync,
+  fetchWithSsrfGuard,
+  readResponseTextBounded,
+} from "./BotNetworkGuard.ts";
+
 const WEBHOOK_TIMEOUT_MS = 15_000;
 const SLACK_MAX_CHARS = 3_500;
 const DISCORD_MAX_CHARS = 1_950;
@@ -30,7 +36,10 @@ export class BotOutboundWebhookError extends Schema.TaggedError<BotOutboundWebho
 
 const isBotOutboundWebhookError = Schema.is(BotOutboundWebhookError);
 
-export function validateOutboundWebhookUrl(raw: string): URL {
+export function validateOutboundWebhookUrl(
+  raw: string,
+  options?: { readonly allowPrivateHosts?: boolean },
+): URL {
   const trimmed = raw.trim();
   let parsed: URL;
   try {
@@ -41,6 +50,12 @@ export function validateOutboundWebhookUrl(raw: string): URL {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new BotOutboundWebhookError({ message: "Webhook URL must use http:// or https://." });
   }
+  assertPublicUrlSync(
+    parsed,
+    "Webhook URL",
+    (message) => new BotOutboundWebhookError({ message }),
+    options?.allowPrivateHosts === true,
+  );
   return parsed;
 }
 
@@ -116,27 +131,41 @@ async function postOutboundWebhook(input: {
   readonly url: string;
   readonly format: BotOutboundWebhookFormat;
   readonly event: BotOutboundWebhookEvent;
+  readonly allowPrivateHosts?: boolean;
 }): Promise<{
   readonly formatUsed: BotOutboundWebhookResolvedFormat;
   readonly statusCode: number;
 }> {
-  const parsedUrl = validateOutboundWebhookUrl(input.url);
+  const parsedUrl = validateOutboundWebhookUrl(input.url, {
+    ...(input.allowPrivateHosts === undefined
+      ? {}
+      : { allowPrivateHosts: input.allowPrivateHosts }),
+  });
   const formatUsed = resolveOutboundWebhookFormat(parsedUrl.toString(), input.format);
   const payload = formatOutboundWebhookPayload(formatUsed, input.event);
 
   let res: Response;
   try {
-    // @effect-diagnostics-next-line globalFetch:off -- Direct outbound notification webhook delivery at the HTTP boundary.
-    res = await fetch(parsedUrl.toString(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "T3-Code-Bot/1.0",
+    res = await fetchWithSsrfGuard({
+      url: parsedUrl.toString(),
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "T3-Code-Bot/1.0",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      label: "Webhook URL",
+      createError: (message) => new BotOutboundWebhookError({ message }),
+      allowPrivateHosts: input.allowPrivateHosts === true,
+      followRedirects: false,
     });
   } catch (cause) {
+    if (isBotOutboundWebhookError(cause)) {
+      throw cause;
+    }
     const detail = cause instanceof Error ? cause.message : String(cause);
     throw new BotOutboundWebhookError({
       message: `Could not reach webhook URL: ${detail}`,
@@ -145,13 +174,20 @@ async function postOutboundWebhook(input: {
   }
 
   if (!res.ok) {
-    const snippet = (await res.text().catch(() => "")).trim().slice(0, 200);
+    const snippet = (
+      await readResponseTextBounded(res, 16_384, () => new Error("response too large")).catch(
+        () => "",
+      )
+    )
+      .trim()
+      .slice(0, 200);
     throw new BotOutboundWebhookError({
       message: snippet
         ? `Webhook returned HTTP ${res.status}: ${snippet}`
         : `Webhook returned HTTP ${res.status}.`,
     });
   }
+  await res.body?.cancel().catch(() => {});
 
   return { formatUsed, statusCode: res.status };
 }
@@ -160,6 +196,7 @@ export const sendBotOutboundWebhook = (input: {
   readonly url: string;
   readonly format: BotOutboundWebhookFormat;
   readonly event: BotOutboundWebhookEvent;
+  readonly allowPrivateHosts?: boolean;
 }): Effect.Effect<
   { readonly formatUsed: BotOutboundWebhookResolvedFormat; readonly statusCode: number },
   BotOutboundWebhookError
