@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  * Not an upstream migration: a fork id in that chain collides with a future upstream one.
  * Idempotent DDL with its own version row; never alters an upstream table.
  */
-const BOT_SCHEMA_VERSION = 13;
+const BOT_SCHEMA_VERSION = 14;
 
 export const ensureBotSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -26,6 +26,7 @@ export const ensureBotSchema = Effect.gen(function* () {
       enabled INTEGER NOT NULL,
       is_orchestrator INTEGER NOT NULL DEFAULT 0,
       orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0,
+      created_by_bot_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       last_woke_at TEXT
@@ -67,6 +68,8 @@ export const ensureBotSchema = Effect.gen(function* () {
       bot_username TEXT,
       chat_id TEXT,
       chat_label TEXT,
+      pairing_code TEXT,
+      pairing_created_at TEXT,
       enabled INTEGER NOT NULL DEFAULT 1,
       notify_on_wakes INTEGER NOT NULL DEFAULT 1,
       last_update_id INTEGER NOT NULL DEFAULT 0,
@@ -206,6 +209,7 @@ export const ensureBotSchema = Effect.gen(function* () {
             enabled INTEGER NOT NULL,
             is_orchestrator INTEGER NOT NULL DEFAULT 0,
             orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0,
+            created_by_bot_id TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             last_woke_at TEXT
@@ -245,6 +249,16 @@ export const ensureBotSchema = Effect.gen(function* () {
     if (!columns.some((column) => column.name === "orchestrator_auto_approve")) {
       yield* sql`ALTER TABLE bots ADD COLUMN orchestrator_auto_approve INTEGER NOT NULL DEFAULT 0`;
     }
+    if (!columns.some((column) => column.name === "created_by_bot_id")) {
+      yield* sql`ALTER TABLE bots ADD COLUMN created_by_bot_id TEXT`;
+    }
+  }
+  const telegramColumns = yield* sql<{ name: string }>`PRAGMA table_info(bot_telegram_channels)`;
+  if (!telegramColumns.some((column) => column.name === "pairing_code")) {
+    yield* sql`ALTER TABLE bot_telegram_channels ADD COLUMN pairing_code TEXT`;
+  }
+  if (!telegramColumns.some((column) => column.name === "pairing_created_at")) {
+    yield* sql`ALTER TABLE bot_telegram_channels ADD COLUMN pairing_created_at TEXT`;
   }
   const versions = yield* sql<{ version: number }>`SELECT version FROM bot_schema_version`;
   const previousVersion = versions[0]?.version ?? 0;

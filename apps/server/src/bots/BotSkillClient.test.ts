@@ -106,6 +106,15 @@ describe("BotSkillClient", () => {
                 res.end("<!DOCTYPE html><html><body>Not a skill</body></html>");
                 return;
               }
+              if (req.url === "/huge-stream") {
+                res.writeHead(200, { "Content-Type": "text/markdown" });
+                const chunk = Buffer.alloc(64 * 1024, "a");
+                for (let i = 0; i < 5; i += 1) {
+                  res.write(chunk);
+                }
+                res.end();
+                return;
+              }
               res.writeHead(404);
               res.end("Not found");
             });
@@ -119,6 +128,7 @@ describe("BotSkillClient", () => {
 
       const skill = yield* fetchRemoteBotSkill("acme/skills/deploy", {
         rawGitHubBaseUrl: baseUrl,
+        allowPrivateHosts: true,
       });
       expect(skill).toEqual({
         name: "Deploy Guard",
@@ -127,10 +137,35 @@ describe("BotSkillClient", () => {
         source: "github:acme/skills/deploy",
       });
 
-      const htmlFail = yield* fetchRemoteBotSkill(`${baseUrl}/html-page`).pipe(Effect.result);
+      const htmlFail = yield* fetchRemoteBotSkill(`${baseUrl}/html-page`, {
+        allowPrivateHosts: true,
+      }).pipe(Effect.result);
       expect(htmlFail._tag).toBe("Failure");
       if (htmlFail._tag === "Failure") {
         expect(htmlFail.failure.message).toContain("HTML");
+      }
+
+      const oversizeFail = yield* fetchRemoteBotSkill(`${baseUrl}/huge-stream`, {
+        allowPrivateHosts: true,
+      }).pipe(Effect.result);
+      expect(oversizeFail._tag).toBe("Failure");
+      if (oversizeFail._tag === "Failure") {
+        expect(oversizeFail.failure.message).toContain("too large");
+      }
+
+      for (const blockedUrl of [
+        `${baseUrl}/acme/skills/main/skills/deploy/SKILL.md`,
+        "http://localhost:8080/SKILL.md",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/SKILL.md",
+        "http://192.168.1.1/SKILL.md",
+        "http://[::1]/SKILL.md",
+      ]) {
+        const ssrfFail = yield* fetchRemoteBotSkill(blockedUrl).pipe(Effect.result);
+        expect(ssrfFail._tag).toBe("Failure");
+        if (ssrfFail._tag === "Failure") {
+          expect(ssrfFail.failure.message).toMatch(/loopback|private|link-local/i);
+        }
       }
     }),
   );

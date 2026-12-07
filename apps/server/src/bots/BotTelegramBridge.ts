@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Constant-time comparison for Telegram pairing codes.
+import * as NodeCrypto from "node:crypto";
 import { CommandId, MessageId, type BotId, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -64,6 +66,58 @@ function buildProactiveCheckInPrompt(focusPrompt: string | null | undefined): st
 const HEADING_BLOCK_RE = /^#{1,6}\s/;
 const HORIZONTAL_RULE_RE = /^(?:[-*_][ \t]*){3,}$/;
 const STRUCTURED_CONTINUATION_RE = /^(?:[-*+]|\d+[.)]|>)\s/;
+const PAIR_COMMAND_RE = /^\/pair(?:@[A-Za-z0-9_]+)?\s+(\S+)\s*$/i;
+
+export function escapeMeetingTranscript(text: string): string {
+  return text.replace(/<\/(\s*meeting_transcript\b)/gi, "<\\/$1");
+}
+
+function timingSafeCodeMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided.trim(), "utf8");
+  const b = Buffer.from(expected.trim(), "utf8");
+  if (a.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  return NodeCrypto.timingSafeEqual(a, b);
+}
+
+export function evaluateTelegramPairingAttempt(input: {
+  readonly chatType: string;
+  readonly text: string;
+  readonly messageDateSeconds?: number | undefined;
+  readonly channelCreatedAtIso: string;
+  readonly expectedPairingCode: string | null | undefined;
+}): {
+  readonly decision:
+    | "pair"
+    | "ignore_stale"
+    | "ignore_non_private"
+    | "missing_server_code"
+    | "invalid_command_or_code";
+} {
+  if (input.chatType !== "private") {
+    return { decision: "ignore_non_private" };
+  }
+  const createdMs = Date.parse(input.channelCreatedAtIso);
+  if (
+    !Number.isFinite(createdMs) ||
+    input.messageDateSeconds === undefined ||
+    !Number.isFinite(input.messageDateSeconds) ||
+    input.messageDateSeconds < Math.floor(createdMs / 1000)
+  ) {
+    return { decision: "ignore_stale" };
+  }
+  const expected = input.expectedPairingCode?.trim() ?? "";
+  if (!expected) {
+    return { decision: "missing_server_code" };
+  }
+  const match = PAIR_COMMAND_RE.exec(input.text.trim());
+  const candidate = match?.[1] ?? "";
+  if (!candidate || !timingSafeCodeMatch(candidate, expected)) {
+    return { decision: "invalid_command_or_code" };
+  }
+  return { decision: "pair" };
+}
 
 export function splitTelegramReplyBubbles(text: string): ReadonlyArray<string> {
   if (text.includes("```") || text.includes("~~~")) {
@@ -133,12 +187,30 @@ export const make = Effect.gen(function* () {
         return;
       }
 
-      // First private message (usually /start) pairs this bot exclusively to the owner's chat.
+      // Unpaired channels require an explicit `/pair <CODE>` from a private chat sent after channel creation.
       if (!channel.chat_id) {
-        if (message.chatType !== "private") {
+        const channelWithCode = channel.pairing_code
+          ? channel
+          : yield* bots
+              .ensureTelegramPairingCode(botId)
+              .pipe(Effect.orElseSucceed(() => channel));
+        const verdict = evaluateTelegramPairingAttempt({
+          chatType: message.chatType,
+          text: message.text,
+          messageDateSeconds: message.dateSeconds,
+          channelCreatedAtIso: channelWithCode.pairing_created_at ?? channelWithCode.updated_at,
+          expectedPairingCode: channelWithCode.pairing_code,
+        });
+        if (verdict.decision !== "pair") {
           yield* bots
             .advanceTelegramUpdateOffset({ botId, lastUpdateId: message.updateId })
             .pipe(Effect.ignore);
+          if (verdict.decision === "invalid_command_or_code") {
+            yield* Effect.logWarning("rejected unpaired Telegram message without valid /pair code", {
+              botId,
+              chatId: message.chatId,
+            });
+          }
           return;
         }
         yield* bots.pairTelegramChat({
@@ -156,7 +228,7 @@ export const make = Effect.gen(function* () {
             Effect.logWarning("telegram pairing confirmation failed", { botId, cause }),
           ),
         );
-        if (/^\/start(?:\s|$)/i.test(message.text)) return;
+        return;
       } else if (channel.chat_id !== message.chatId) {
         // Security invariant: ignore messages from any chat other than the paired owner chat.
         yield* bots
@@ -164,6 +236,17 @@ export const make = Effect.gen(function* () {
           .pipe(Effect.ignore);
         return;
       } else {
+        const channelCreatedMs = Date.parse(channel.pairing_created_at ?? channel.updated_at);
+        if (
+          message.dateSeconds !== undefined &&
+          Number.isFinite(channelCreatedMs) &&
+          message.dateSeconds < Math.floor(channelCreatedMs / 1000)
+        ) {
+          yield* bots
+            .advanceTelegramUpdateOffset({ botId, lastUpdateId: message.updateId })
+            .pipe(Effect.ignore);
+          return;
+        }
         yield* bots
           .advanceTelegramUpdateOffset({ botId, lastUpdateId: message.updateId })
           .pipe(Effect.ignore);
@@ -521,7 +604,7 @@ export const make = Effect.gen(function* () {
 
               if (session.woke_at !== null) continue;
 
-              const transcriptText = next.transcript?.trim() ?? "";
+              const transcriptText = escapeMeetingTranscript(next.transcript?.trim() ?? "");
               const prompt = transcriptText
                 ? [
                     `You just finished attending Google Meet (${session.meeting_url}).`,

@@ -28,6 +28,7 @@ export interface TelegramIncomingMessage {
   readonly chatType: string;
   readonly senderLabel: string;
   readonly text: string;
+  readonly dateSeconds?: number;
 }
 
 export function splitTelegramText(
@@ -166,6 +167,7 @@ async function fetchTelegramUpdates(
     ReadonlyArray<{
       readonly update_id?: number;
       readonly message?: {
+        readonly date?: number;
         readonly text?: string;
         readonly caption?: string;
         readonly chat?: { readonly id?: number | string; readonly type?: string };
@@ -202,6 +204,9 @@ async function fetchTelegramUpdates(
       chatType: msg?.chat?.type?.trim() || "private",
       senderLabel: formatTelegramSender(msg?.from),
       text,
+      ...(typeof msg?.date === "number" && Number.isFinite(msg.date)
+        ? { dateSeconds: msg.date }
+        : {}),
     });
   }
   return messages;

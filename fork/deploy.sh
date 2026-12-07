@@ -51,11 +51,11 @@ node_bin="$(command -v node)"
 launcher="$HOME/.local/bin/t3code-bots"
 cat > "$launcher" <<LAUNCHER
 #!/usr/bin/env bash
-# Launches the fork's native Electron Desktop app (with Bots) against your real ~/.t3 data.
+# Launches the fork's native Electron Desktop app (with Bots) against $HOME/.t3-bots (same isolated data home as t3-bots.service).
 # Official pacman/AUR updates to /opt/t3code-bin never overwrite this launcher or ~/.local/share/applications/t3code.desktop.
 set -euo pipefail
 export PATH="$PATH"
-export T3CODE_HOME="\${T3CODE_HOME:-\$HOME/.t3}"
+export T3CODE_HOME="\${T3CODE_HOME:-\${T3_BOTS_HOME:-\$HOME/.t3-bots}}"
 unset ELECTRON_RUN_AS_NODE
 
 # Guard against colliding with an already-running official /opt/t3code-bin instance on ~/.t3.

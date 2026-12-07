@@ -8,6 +8,7 @@ import {
   formatOutboundWebhookPayload,
   resolveOutboundWebhookFormat,
   sendBotOutboundWebhook,
+  validateOutboundWebhookUrl,
 } from "./BotOutboundWebhookClient.ts";
 
 describe("BotOutboundWebhookClient", () => {
@@ -111,6 +112,7 @@ describe("BotOutboundWebhookClient", () => {
       const ok = yield* sendBotOutboundWebhook({
         url: `${baseUrl}/notify`,
         format: "slack",
+        allowPrivateHosts: true,
         event: {
           event: "bot.test",
           botId: "bot:1",
@@ -131,6 +133,7 @@ describe("BotOutboundWebhookClient", () => {
       const failed = yield* sendBotOutboundWebhook({
         url: `${baseUrl}/fail`,
         format: "auto",
+        allowPrivateHosts: true,
         event: {
           event: "bot.test",
           botId: "bot:1",
@@ -144,6 +147,33 @@ describe("BotOutboundWebhookClient", () => {
       if (failed._tag === "Failure") {
         expect(failed.failure.message).toContain("HTTP 403");
         expect(failed.failure.message).toContain("forbidden token");
+      }
+
+      for (const blockedUrl of [
+        `${baseUrl}/notify`,
+        "http://localhost:3000/hook",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/hook",
+        "http://172.16.0.1/hook",
+        "http://192.168.1.10/hook",
+        "http://[::1]:8080/hook",
+      ]) {
+        expect(() => validateOutboundWebhookUrl(blockedUrl)).toThrow(
+          /loopback|private|link-local/i,
+        );
+        const ssrfBlocked = yield* sendBotOutboundWebhook({
+          url: blockedUrl,
+          format: "json",
+          event: {
+            event: "bot.test",
+            botId: "bot:1",
+            botName: "Briefing",
+            status: "test",
+            text: "Blocked",
+            timestamp: "2026-11-29T12:00:00.000Z",
+          },
+        }).pipe(Effect.result);
+        expect(ssrfBlocked._tag).toBe("Failure");
       }
     }),
   );

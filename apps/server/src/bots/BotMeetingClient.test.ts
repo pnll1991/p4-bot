@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import {
+  collectSwayBrowserTitles,
   createMeetingBot,
   extractGoogleMeetCodesFromTitles,
+  filterHyprlandBrowserTitles,
   formatTranscriptPayload,
+  isKnownBrowserWindow,
   leaveMeetingBot,
   parseGoogleMeetUrl,
+  parseWmctrlBrowserTitles,
   pollMeetingBotStatus,
   testMeetingProviderConnection,
 } from "./BotMeetingClient.ts";
@@ -66,6 +70,71 @@ describe("BotMeetingClient", () => {
         "unrelated git hash abc-1234-xyz",
       ]),
     ).toEqual(["abc-defg-hij", "qwe-rtyu-iop"]);
+  });
+
+  it("filters desktop windows strictly to known browsers across Hyprland, Sway, and wmctrl", () => {
+    for (const browserClass of [
+      "chromium",
+      "google-chrome",
+      "brave-browser",
+      "firefox",
+      "zen-alpha",
+      "vivaldi-stable",
+      "microsoft-edge",
+    ]) {
+      expect(
+        isKnownBrowserWindow({
+          appClass: browserClass,
+          title: "Meet - abc-defg-hij",
+        }),
+      ).toBe(true);
+    }
+    for (const nonBrowserClass of ["kitty", "Alacritty", "code", "Slack", "org.telegram.desktop"]) {
+      expect(
+        isKnownBrowserWindow({
+          appClass: nonBrowserClass,
+          title: "Meet - abc-defg-hij - Chromium",
+        }),
+      ).toBe(false);
+    }
+
+    expect(
+      filterHyprlandBrowserTitles([
+        { class: "chromium", title: "Meet - abc-defg-hij - Chromium" },
+        { class: "kitty", title: "vim https://meet.google.com/zzz-yyyy-xxx" },
+        { class: "zen", title: "Google Meet - qwe-rtyu-iop" },
+        { class: "code", title: "Meet - fake-code-win - Visual Studio Code" },
+      ]),
+    ).toEqual(["Meet - abc-defg-hij - Chromium", "Google Meet - qwe-rtyu-iop"]);
+
+    const swayTitles: Array<string> = [];
+    collectSwayBrowserTitles(
+      {
+        nodes: [
+          { app_id: "firefox", name: "Meet - abc-defg-hij — Mozilla Firefox" },
+          { app_id: "Alacritty", name: "https://meet.google.com/bad-term-win" },
+          {
+            window_properties: { class: "Brave-browser" },
+            name: "Meet - uvw-xyza-bcd - Brave",
+          },
+        ],
+      },
+      swayTitles,
+    );
+    expect(swayTitles).toEqual([
+      "Meet - abc-defg-hij — Mozilla Firefox",
+      "Meet - uvw-xyza-bcd - Brave",
+    ]);
+
+    const wmctrlLx = [
+      "0x02400003  0 chromium.Chromium     host Meet - abc-defg-hij - Chromium",
+      "0x03600004  0 kitty.kitty           host https://meet.google.com/not-brow-ser",
+      "0x04800005  1 Navigator.firefox     host Meet - qwe-rtyu-iop — Mozilla Firefox",
+    ].join("\n");
+    expect(parseWmctrlBrowserTitles(wmctrlLx, true)).toEqual([
+      "Meet - abc-defg-hij - Chromium",
+      "Meet - qwe-rtyu-iop — Mozilla Firefox",
+    ]);
   });
 
   it("formats both Recall.ai and Attendee transcript payloads cleanly", () => {

@@ -14,6 +14,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { parse as parseYamlDocument } from "yaml";
 
+import {
+  assertPublicUrlSync,
+  fetchWithSsrfGuard,
+  readResponseTextBounded,
+} from "./BotNetworkGuard.ts";
+
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_DOWNLOAD_BYTES = 200_000;
 const MAX_LOCAL_SKILLS = 60;
@@ -146,7 +152,10 @@ function githubRawCandidates(
 
 export function resolveSkillSourceCandidates(
   rawSource: string,
-  options?: { readonly rawGitHubBaseUrl?: string },
+  options?: {
+    readonly rawGitHubBaseUrl?: string;
+    readonly allowPrivateHosts?: boolean;
+  },
 ): {
   readonly canonicalSource: string;
   readonly fallbackName: string;
@@ -159,6 +168,18 @@ export function resolveSkillSourceCandidates(
     });
   }
   const rawBase = options?.rawGitHubBaseUrl ?? "https://raw.githubusercontent.com";
+  let parsedRawBase: URL;
+  try {
+    parsedRawBase = new URL(rawBase);
+  } catch {
+    throw new BotSkillClientError({ message: "Invalid raw GitHub base URL." });
+  }
+  assertPublicUrlSync(
+    parsedRawBase,
+    "Skill URL",
+    (message) => new BotSkillClientError({ message }),
+    options?.allowPrivateHosts === true,
+  );
 
   // Shorthand like `vercel-labs/agent-skills/react-best-practices` or `owner/repo`
   if (!/^https?:\/\//i.test(trimmed) && GITHUB_SHORTHAND_PATTERN.test(trimmed)) {
@@ -185,6 +206,12 @@ export function resolveSkillSourceCandidates(
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new BotSkillClientError({ message: "Skill URL must use http:// or https://." });
   }
+  assertPublicUrlSync(
+    parsed,
+    "Skill URL",
+    (message) => new BotSkillClientError({ message }),
+    options?.allowPrivateHosts === true,
+  );
 
   const host = parsed.hostname.toLowerCase();
   const segments = parsed.pathname.split("/").filter(Boolean);
@@ -244,7 +271,10 @@ function looksLikeHtmlDocument(contentType: string, text: string): boolean {
 
 async function fetchSkillFromSource(
   rawSource: string,
-  options?: { readonly rawGitHubBaseUrl?: string },
+  options?: {
+    readonly rawGitHubBaseUrl?: string;
+    readonly allowPrivateHosts?: boolean;
+  },
 ): Promise<BotFetchSkillSourceResult> {
   const resolved = resolveSkillSourceCandidates(rawSource, options);
   let lastError = "Could not find a SKILL.md at that source.";
@@ -252,36 +282,48 @@ async function fetchSkillFromSource(
   for (const url of resolved.urls) {
     let res: Response;
     try {
-      // @effect-diagnostics-next-line globalFetch:off -- Direct SKILL.md download from user-supplied URL or GitHub shorthand.
-      res = await fetch(url, {
-        method: "GET",
-        headers: {
-          Accept: "text/markdown, text/plain;q=0.9, */*;q=0.1",
-          "User-Agent": "T3-Code-Bot/1.0",
+      res = await fetchWithSsrfGuard({
+        url,
+        init: {
+          method: "GET",
+          headers: {
+            Accept: "text/markdown, text/plain;q=0.9, */*;q=0.1",
+            "User-Agent": "T3-Code-Bot/1.0",
+          },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        label: "Skill URL",
+        createError: (message) => new BotSkillClientError({ message }),
+        allowPrivateHosts: options?.allowPrivateHosts === true,
       });
     } catch (cause) {
+      if (isBotSkillClientError(cause)) {
+        throw cause;
+      }
       const detail = cause instanceof Error ? cause.message : String(cause);
       lastError = `Could not reach ${url}: ${detail}`;
       continue;
     }
 
     if (res.status === 404) {
+      await res.body?.cancel().catch(() => {});
       lastError = "No SKILL.md was found at that repository or URL.";
       continue;
     }
     if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
       lastError = `Source returned HTTP ${res.status}.`;
       continue;
     }
 
-    const text = await res.text();
-    if (text.length > MAX_DOWNLOAD_BYTES) {
-      throw new BotSkillClientError({
-        message: "Skill file is too large (maximum 200 KB).",
-      });
-    }
+    const text = await readResponseTextBounded(
+      res,
+      MAX_DOWNLOAD_BYTES,
+      () =>
+        new BotSkillClientError({
+          message: "Skill file is too large (maximum 200 KB).",
+        }),
+    );
     const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
     if (looksLikeHtmlDocument(contentType, text)) {
       lastError = "URL returned an HTML page instead of a Markdown SKILL.md file.";
@@ -302,7 +344,10 @@ async function fetchSkillFromSource(
 
 export const fetchRemoteBotSkill = (
   rawSource: string,
-  options?: { readonly rawGitHubBaseUrl?: string },
+  options?: {
+    readonly rawGitHubBaseUrl?: string;
+    readonly allowPrivateHosts?: boolean;
+  },
 ): Effect.Effect<BotFetchSkillSourceResult, BotSkillClientError> =>
   Effect.tryPromise({
     try: () => fetchSkillFromSource(rawSource, options),

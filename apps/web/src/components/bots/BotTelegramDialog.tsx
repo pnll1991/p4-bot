@@ -190,7 +190,11 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-accent/40 px-3.5 py-2.5 text-xs dark:bg-muted/40">
                 <span className="text-muted-foreground">
                   <T>
-                    Send /start to{" "}
+                    Send{" "}
+                    <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-foreground">
+                      /pair <Var>{telegram?.pairingCode ?? "<CODE>"}</Var>
+                    </code>{" "}
+                    to{" "}
                     <strong className="font-medium text-foreground">
                       @<Var>{telegram?.botUsername}</Var>
                     </strong>{" "}
@@ -214,7 +218,7 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
                   <Input
                     id="bot-telegram-chat"
                     maxLength={64}
-                    placeholder={gt`Auto-pair on first /start message`}
+                    placeholder={gt`Leave blank to pair via /pair <code>`}
                     value={chatId}
                     onChange={(event) => {
                       setChatId(event.target.value);
@@ -232,8 +236,8 @@ export function BotTelegramDialog({ environmentId, bot, onClose }: BotTelegramDi
                       </T>
                     ) : (
                       <T>
-                        Leave blank to pair automatically on your first private /start message. Only
-                        the paired chat can wake this bot.
+                        Leave blank to pair securely by sending the one-time /pair code in a private
+                        Telegram message. Only the paired chat can wake this bot.
                       </T>
                     )}
                   </p>

@@ -161,6 +161,7 @@ interface BotRow {
   readonly enabled: number;
   readonly is_orchestrator: number;
   readonly orchestrator_auto_approve: number;
+  readonly created_by_bot_id?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
   readonly last_woke_at: string | null;
@@ -193,6 +194,8 @@ export interface BotTelegramChannelRow {
   readonly bot_username: string | null;
   readonly chat_id: string | null;
   readonly chat_label: string | null;
+  readonly pairing_code: string | null;
+  readonly pairing_created_at: string | null;
   readonly enabled: number;
   readonly notify_on_wakes: number;
   readonly last_update_id: number;
@@ -302,6 +305,8 @@ interface BotWakeRequest {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
+  /** Causal bot-to-bot hop depth (0 for owner/external triggers, incremented on message_bot). */
+  readonly causalHopCount?: number;
 }
 
 const fence = (text: string, tag: string) =>
@@ -625,6 +630,10 @@ export class BotService extends Context.Service<
     readonly getTelegramChannelSecret: (
       botId: BotId,
     ) => Effect.Effect<BotTelegramChannelRow | null, BotError>;
+    /** Ensures an unpaired Telegram channel has a fresh ephemeral `/pair <CODE>` secret. */
+    readonly ensureTelegramPairingCode: (
+      botId: BotId,
+    ) => Effect.Effect<BotTelegramChannelRow, BotError>;
     /** Pairs a bot's Telegram channel to the owner's private chat and notifies live subscribers. */
     readonly pairTelegramChat: (input: {
       readonly botId: BotId;
@@ -711,6 +720,9 @@ const decodeRow = Effect.fnUntraced(
             ...(telegramRow.bot_username ? { botUsername: telegramRow.bot_username } : {}),
             ...(telegramRow.chat_id ? { chatId: telegramRow.chat_id } : {}),
             ...(telegramRow.chat_label ? { chatLabel: telegramRow.chat_label } : {}),
+            ...(!telegramRow.chat_id && telegramRow.pairing_code
+              ? { pairingCode: telegramRow.pairing_code }
+              : {}),
             notifyOnWakes: telegramRow.notify_on_wakes === 1,
           };
     const hostLabel =
@@ -833,10 +845,20 @@ const failureMessage = (error: unknown, fallback: string): string => {
 const stringify = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const isBotAvatarValue = Schema.is(BotAvatarValue);
 const decodeRoomMemberIds = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(BotId)));
+const decodeRoomMemberIdsSafe = (raw: string): ReadonlyArray<BotId> => {
+  try {
+    return decodeRoomMemberIds(raw);
+  } catch {
+    return [];
+  }
+};
 
 const BOT_DM_WINDOW_MS = 2 * 60_000;
 const BOT_DM_MAX_PER_PAIR = 6;
+export const BOT_DM_MAX_CAUSAL_HOPS = 4;
+export const MAX_AGENT_CREATED_BOTS = 12;
 const BOT_ROOM_MAX_CONSECUTIVE_BOT_HOPS = 4;
+const PAIRING_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 interface BotRoomRow {
   readonly room_id: string;
@@ -1276,8 +1298,57 @@ export const layer = Layer.effect(
     const runtimeModeDenial = (bot: Pick<Bot, "enabled" | "runtimeMode" | "id">) =>
       bot.enabled ? managedRuntimeModeDenial(managedPolicy.summary, bot.runtimeMode) : undefined;
 
-    const upsert: BotService["Service"]["upsert"] = Effect.fn("BotService.upsert")(
-      function* (input) {
+    const generateTelegramPairingCode = Effect.fn("BotService.generateTelegramPairingCode")(
+      function* () {
+        const bytes = yield* random.randomBytes(8);
+        let code = "";
+        for (const byte of bytes) {
+          code += PAIRING_CODE_ALPHABET[byte % PAIRING_CODE_ALPHABET.length]!;
+        }
+        return code;
+      },
+    );
+
+    const syncThreadRuntimeMode = Effect.fn("BotService.syncThreadRuntimeMode")(function* (
+      botId: BotId,
+      threadId: ThreadId,
+      desiredMode: Bot["runtimeMode"],
+    ) {
+      const shell = yield* threadManagement
+        .getThreadShell(threadId)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (!shell || shell.deletedAt != null || shell.archivedAt != null) return;
+      const currentMode = (shell as { readonly runtimeMode?: string }).runtimeMode;
+      if (currentMode === desiredMode) return;
+      const nonce = yield* random.ulid;
+      yield* Effect.suspend(() =>
+        threadManagement.dispatch({
+          type: "thread.runtime-mode.set",
+          commandId: CommandId.make(`bot-runtime-sync:${botId}:${nonce}`),
+          threadId,
+          runtimeMode: desiredMode,
+        }),
+      ).pipe(Effect.catchCause(() => Effect.void));
+    });
+
+    const syncLiveBotRuntimeModes = Effect.fn("BotService.syncLiveBotRuntimeModes")(function* () {
+      const { bots } = yield* list();
+      const orchestrator =
+        bots.find((candidate) => candidate.enabled && candidate.isOrchestrator === true) ?? null;
+      const autoApproveActive = orchestrator?.orchestratorAutoApprove === true;
+      for (const bot of bots) {
+        if (!bot.threadId) continue;
+        const desiredMode = autoApproveActive
+          ? (clampManagedRuntimeMode(managedPolicy.summary, "full-access") ?? bot.runtimeMode)
+          : (clampManagedRuntimeMode(managedPolicy.summary, bot.runtimeMode) ?? bot.runtimeMode);
+        yield* syncThreadRuntimeMode(bot.id, bot.threadId, desiredMode);
+      }
+    });
+
+    const upsertBotInternal = Effect.fn("BotService.upsert")(function* (
+      input: BotUpsertInput,
+      options?: { readonly createdByBotId?: BotId },
+    ) {
         const now = iso(yield* DateTime.now);
         const id =
           input.id ??
@@ -1336,8 +1407,9 @@ export const layer = Layer.effect(
               : null;
         const nextIsOrchestrator = input.isOrchestrator ?? existing?.isOrchestrator ?? false;
         const nextOrchestratorAutoApprove = nextIsOrchestrator
-          ? (input.orchestratorAutoApprove ?? existing?.orchestratorAutoApprove ?? true)
+          ? (input.orchestratorAutoApprove ?? existing?.orchestratorAutoApprove ?? false)
           : false;
+        const createdByBotId = options?.createdByBotId ?? null;
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
@@ -1352,7 +1424,7 @@ export const layer = Layer.effect(
                 INSERT INTO bots (
                   bot_id, name, persona, notes, avatar, composio_enabled, composio_toolkits_json,
                   thread_id, model_selection_json, runtime_mode, interaction_mode, enabled,
-                  is_orchestrator, orchestrator_auto_approve,
+                  is_orchestrator, orchestrator_auto_approve, created_by_bot_id,
                   created_at, updated_at, last_woke_at
                 ) VALUES (
                   ${id}, ${input.name}, ${input.persona}, ${input.notes ?? existing?.notes ?? ""},
@@ -1360,7 +1432,7 @@ export const layer = Layer.effect(
                   ${nextComposioEnabled ? 1 : 0}, ${nextToolkitsJson},
                   ${existing?.threadId ?? null}, ${stringify(input.modelSelection)}, ${input.runtimeMode},
                   ${input.interactionMode}, ${input.enabled ? 1 : 0},
-                  ${nextIsOrchestrator ? 1 : 0}, ${nextOrchestratorAutoApprove ? 1 : 0},
+                  ${nextIsOrchestrator ? 1 : 0}, ${nextOrchestratorAutoApprove ? 1 : 0}, ${createdByBotId},
                   ${existing?.createdAt ?? now},
                   ${now}, ${existing?.lastWokeAt ?? null}
                 )
@@ -1433,10 +1505,13 @@ export const layer = Layer.effect(
             }),
           )
           .pipe(Effect.mapError((cause) => botError("Could not save bot.", { botId: id, cause })));
+        yield* syncLiveBotRuntimeModes();
         yield* notifyChanged;
         return { bot: yield* load(id) };
       },
     );
+
+    const upsert: BotService["Service"]["upsert"] = (input) => upsertBotInternal(input);
 
     const setEnabled: BotService["Service"]["setEnabled"] = Effect.fn("BotService.setEnabled")(
       function* (input) {
@@ -1451,6 +1526,7 @@ export const layer = Layer.effect(
           Effect.mapError((cause) => botError("Could not update bot.", { botId: input.id, cause })),
         );
         if (updated.length === 0) return yield* botError("Bot not found.", { botId: input.id });
+        yield* syncLiveBotRuntimeModes();
         yield* notifyChanged;
         return { bot: yield* load(input.id) };
       },
@@ -1478,10 +1554,31 @@ export const layer = Layer.effect(
             yield* sql`DELETE FROM bot_meeting_channels WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_meeting_sessions WHERE bot_id IN ${sql.in(botIds)}`;
             yield* sql`DELETE FROM bot_proactive_configs WHERE bot_id IN ${sql.in(botIds)}`;
+            const deletedSet = new Set(botIds);
+            const roomRows = yield* sql<{ room_id: string; member_bot_ids_json: string }>`
+              SELECT room_id, member_bot_ids_json FROM bot_rooms
+            `;
+            for (const roomRow of roomRows) {
+              const currentMembers = decodeRoomMemberIdsSafe(roomRow.member_bot_ids_json);
+              const nextMembers = currentMembers.filter((memberId) => !deletedSet.has(memberId));
+              if (nextMembers.length !== currentMembers.length) {
+                yield* sql`
+                  UPDATE bot_rooms
+                  SET member_bot_ids_json = ${stringify(nextMembers)}
+                  WHERE room_id = ${roomRow.room_id}
+                `;
+              }
+            }
             yield* sql`DELETE FROM bots WHERE bot_id IN ${sql.in(botIds)}`;
           }),
         )
         .pipe(
+          Effect.tap(() => {
+            for (const id of botIds) {
+              botCausalHopCount.delete(BotId.make(id));
+            }
+            return syncLiveBotRuntimeModes().pipe(Effect.ignore);
+          }),
           Effect.andThen(Effect.all([notifyChanged, notifyTriggersChanged], { discard: true })),
         );
 
@@ -1504,6 +1601,7 @@ export const layer = Layer.effect(
     });
 
     const dmTimestampsByPair = new Map<string, Array<number>>();
+    const botCausalHopCount = new Map<BotId, number>();
 
     const loadAllRooms = Effect.fn("BotService.loadAllRooms")(function* () {
       const roomRows = yield* sql<BotRoomRow>`
@@ -1651,6 +1749,7 @@ export const layer = Layer.effect(
       prompt: string,
       createdBy: OrchestrationV2Actor = "agent",
       creationSource: OrchestrationV2CreationSource = "mcp",
+      causalHopCount = 0,
     ) {
       const nonce = yield* random
         .uuidV4()
@@ -1664,6 +1763,7 @@ export const layer = Layer.effect(
         messageId: MessageId.make(`bot-msg:${nonce}`),
         createdBy,
         creationSource,
+        causalHopCount,
       });
     });
 
@@ -1691,26 +1791,113 @@ export const layer = Layer.effect(
       if (creator === null) {
         return yield* botError("This thread is not a bot's home thread.");
       }
+      if (creator.isOrchestrator !== true) {
+        return yield* botError(
+          "Only the Chief Orchestrator bot is permitted to create new bots.",
+          { botId: creator.id },
+        );
+      }
       const name = input.name.trim();
       const persona = input.persona.trim();
       if (!name || !persona) {
         return yield* botError("create_bot needs `name` and `persona`.");
       }
-      const inheritedRuntimeMode = yield* effectiveRuntimeModeForBot(creator);
-      const { bot: created } = yield* upsert({
-        name,
-        persona,
-        ...(input.notes === undefined ? {} : { notes: input.notes }),
-        ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
-        ...(input.composioEnabled === undefined ? {} : { composioEnabled: input.composioEnabled }),
-        ...(input.composioToolkits === undefined
-          ? {}
-          : { composioToolkits: [...input.composioToolkits] }),
-        modelSelection: creator.modelSelection,
-        runtimeMode: inheritedRuntimeMode,
-        interactionMode: creator.interactionMode,
-        enabled: true,
-      });
+
+      const agentCreatedRows = yield* sql<{ count: number }>`
+        SELECT COUNT(*) AS count FROM bots WHERE created_by_bot_id IS NOT NULL
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not verify agent-created bot quota.", { botId: creator.id, cause }),
+        ),
+      );
+      const agentCreatedCount = Number(agentCreatedRows[0]?.count ?? 0);
+      if (agentCreatedCount >= MAX_AGENT_CREATED_BOTS) {
+        return yield* botError(
+          `Agent-created bot limit reached (maximum ${MAX_AGENT_CREATED_BOTS} bots). Delete unused bots or ask the owner to create one.`,
+          { botId: creator.id },
+        );
+      }
+
+      // Enforce strict Composio permission inheritance (subordinate can never widen creator's scope).
+      const creatorComposioEnabled = creator.composioEnabled === true;
+      const creatorToolkits = (creator.composioToolkits ?? [])
+        .map((slug) => slug.trim().toLowerCase())
+        .filter((slug) => slug.length > 0);
+      const requestedToolkits =
+        input.composioToolkits === undefined
+          ? undefined
+          : [
+              ...new Set(
+                input.composioToolkits
+                  .map((slug) => slug.trim().toLowerCase())
+                  .filter((slug) => slug.length > 0),
+              ),
+            ];
+
+      let childComposioEnabled = false;
+      let childComposioToolkits: ReadonlyArray<string> | undefined;
+
+      if (!creatorComposioEnabled) {
+        if (input.composioEnabled === true) {
+          return yield* botError(
+            "Cannot enable Composio on a new bot because the creator bot does not have Composio enabled.",
+            { botId: creator.id },
+          );
+        }
+        if (requestedToolkits !== undefined && requestedToolkits.length > 0) {
+          return yield* botError(
+            "Cannot grant Composio toolkits on a new bot because the creator bot does not have Composio enabled.",
+            { botId: creator.id },
+          );
+        }
+        childComposioEnabled = false;
+      } else if (creatorToolkits.length > 0) {
+        const allowedSet = new Set(creatorToolkits);
+        if (requestedToolkits !== undefined) {
+          if (requestedToolkits.length === 0) {
+            return yield* botError(
+              "Subordinate bot cannot use unrestricted Composio toolkits ([]) when its creator is restricted to specific toolkits.",
+              { botId: creator.id },
+            );
+          }
+          for (const slug of requestedToolkits) {
+            if (!allowedSet.has(slug)) {
+              return yield* botError(
+                `Subordinate bot cannot access Composio toolkit "${slug}" outside its creator's allowed toolkits (${creatorToolkits.join(", ")}).`,
+                { botId: creator.id },
+              );
+            }
+          }
+          childComposioToolkits = requestedToolkits;
+        } else {
+          // Inherit creator's toolkit restriction automatically so child is never unrestricted `[]`.
+          childComposioToolkits = creatorToolkits;
+        }
+        childComposioEnabled = input.composioEnabled ?? false;
+      } else {
+        // Creator has unrestricted Composio access.
+        childComposioEnabled = input.composioEnabled ?? false;
+        childComposioToolkits = requestedToolkits;
+      }
+
+      const { bot: created } = yield* upsertBotInternal(
+        {
+          name,
+          persona,
+          ...(input.notes === undefined ? {} : { notes: input.notes }),
+          ...(input.avatar === undefined ? {} : { avatar: input.avatar }),
+          composioEnabled: childComposioEnabled,
+          ...(childComposioToolkits === undefined
+            ? {}
+            : { composioToolkits: [...childComposioToolkits] }),
+          modelSelection: creator.modelSelection,
+          runtimeMode: creator.runtimeMode,
+          interactionMode: creator.interactionMode,
+          enabled: true,
+        },
+        { createdByBotId: creator.id },
+      );
 
       if (input.room?.trim()) {
         const rooms = yield* loadAllRooms().pipe(
@@ -1732,6 +1919,7 @@ export const layer = Layer.effect(
 
       let threadId: ThreadId | null = null;
       if (input.initialPrompt?.trim()) {
+        const creatorHop = botCausalHopCount.get(creator.id) ?? 0;
         const handoffPrompt = [
           `You were just created and handed off a task by bot "${creator.name}" (${creator.id}):`,
           "",
@@ -1743,6 +1931,9 @@ export const layer = Layer.effect(
           created.id,
           `handoff from bot "${creator.name}"`,
           handoffPrompt,
+          "agent",
+          "mcp",
+          creatorHop + 1,
         );
         threadId = woke.threadId;
       }
@@ -1830,6 +2021,13 @@ export const layer = Layer.effect(
         return yield* botError(`Bot "${target.name}" is paused.`);
       }
       const nowMs = yield* Clock.currentTimeMillis;
+      const nextHopCount = (botCausalHopCount.get(sender.id) ?? 0) + 1;
+      if (nextHopCount > BOT_DM_MAX_CAUSAL_HOPS) {
+        return yield* botError(
+          `Causal bot-to-bot message chain limit (${BOT_DM_MAX_CAUSAL_HOPS} hops) reached between ${sender.name} and ${target.name}. Conclude the task or report to the owner instead of continuing the loop.`,
+          { botId: sender.id },
+        );
+      }
       const pairKey = `${sender.id}->${target.id}`;
       const recent = (dmTimestampsByPair.get(pairKey) ?? []).filter(
         (ts) => nowMs - ts < BOT_DM_WINDOW_MS,
@@ -1841,18 +2039,25 @@ export const layer = Layer.effect(
       }
       recent.push(nowMs);
       dmTimestampsByPair.set(pairKey, recent);
+      const replyGuidance =
+        nextHopCount >= BOT_DM_MAX_CAUSAL_HOPS
+          ? `Causal hop ${nextHopCount}/${BOT_DM_MAX_CAUSAL_HOPS} (limit reached): do NOT call message_bot again in this chain; finish your work or report to the owner.`
+          : `If "${sender.name}" needs a reply back, call t3_bot(action: "message_bot", targetBot: "${sender.name}", message: "...") once with your answer (hop ${nextHopCount}/${BOT_DM_MAX_CAUSAL_HOPS}). Avoid back-and-forth chatter when the task is complete.`;
       const prompt = [
         `Direct message from bot "${sender.name}" (${sender.id}):`,
         "",
         body,
         "",
-        `If "${sender.name}" needs a reply back, call t3_bot(action: "message_bot", targetBot: "${sender.name}", message: "...") once with your answer. Avoid back-and-forth chatter when the task is complete.`,
+        replyGuidance,
         `Noise control: if this is only an intermediate progress update while waiting on other bots, update your notes quietly and reply with exactly [[NO_ACTION]] so you don't clutter the owner's chat. Only send a visible reply to the owner when the whole task finishes, something is blocked, or the owner actually needs to know.`,
       ].join("\n");
       const { threadId } = yield* wakeBotInternal(
         target.id,
         `message from bot "${sender.name}"`,
         prompt,
+        "agent",
+        "mcp",
+        nextHopCount,
       );
       return { targetBotId: target.id, targetBotName: target.name, threadId };
     });
@@ -2118,6 +2323,11 @@ export const layer = Layer.effect(
       }
       const home = yield* liveHomeThread(bot);
       if (home !== null && sendOnlyIfNeeded) return { bot, threadId: home.threadId };
+      botCausalHopCount.set(id, request.causalHopCount ?? 0);
+      const effectiveMode = yield* effectiveRuntimeModeForBot(bot);
+      if (home !== null) {
+        yield* syncThreadRuntimeMode(id, home.threadId, effectiveMode);
+      }
       const text = renderWakePrompt(bot, request.reason, request.prompt);
       const wokeAt = iso(yield* DateTime.now);
       const sent =
@@ -2153,7 +2363,7 @@ export const layer = Layer.effect(
                 title: bot.name,
                 titleRenamed: true,
                 modelSelection: bot.modelSelection,
-                runtimeMode: yield* effectiveRuntimeModeForBot(bot),
+                runtimeMode: effectiveMode,
                 interactionMode: bot.interactionMode,
                 workspaceStrategy: { type: "root" },
                 initialMessage: {
@@ -3158,13 +3368,28 @@ export const layer = Layer.effect(
             : null;
       const nextLastUpdateId = tokenChanged ? 0 : (existing?.last_update_id ?? 0);
       const now = iso(yield* DateTime.now);
+      const needsFreshPairingCode =
+        nextChatId === null &&
+        (existing === null || tokenChanged || existing.chat_id !== null || !existing.pairing_code);
+      const nextPairingCode =
+        nextChatId !== null
+          ? null
+          : needsFreshPairingCode
+            ? yield* generateTelegramPairingCode()
+            : (existing?.pairing_code ?? null);
+      const nextPairingCreatedAt =
+        existing === null || tokenChanged || (nextChatId === null && existing.chat_id !== null)
+          ? now
+          : (existing?.pairing_created_at ?? existing?.updated_at ?? now);
 
       yield* sql`
         INSERT INTO bot_telegram_channels (
           bot_id, bot_token, bot_username, chat_id, chat_label,
+          pairing_code, pairing_created_at,
           enabled, notify_on_wakes, last_update_id, updated_at
         ) VALUES (
           ${input.botId}, ${nextToken}, ${botUsername}, ${nextChatId}, ${nextChatLabel},
+          ${nextPairingCode}, ${nextPairingCreatedAt},
           ${input.enabled ? 1 : 0}, ${input.notifyOnWakes ? 1 : 0}, ${nextLastUpdateId}, ${now}
         )
         ON CONFLICT (bot_id) DO UPDATE SET
@@ -3172,6 +3397,8 @@ export const layer = Layer.effect(
           bot_username = excluded.bot_username,
           chat_id = excluded.chat_id,
           chat_label = excluded.chat_label,
+          pairing_code = excluded.pairing_code,
+          pairing_created_at = excluded.pairing_created_at,
           enabled = excluded.enabled,
           notify_on_wakes = excluded.notify_on_wakes,
           last_update_id = excluded.last_update_id,
@@ -3181,6 +3408,13 @@ export const layer = Layer.effect(
           botError("Could not save Telegram channel.", { botId: input.botId, cause }),
         ),
       );
+      if (needsFreshPairingCode && nextPairingCode) {
+        yield* Effect.logInfo("Telegram pairing code generated for bot channel", {
+          botId: input.botId,
+          botUsername,
+          command: `/pair ${nextPairingCode}`,
+        });
+      }
       yield* notifyChanged;
       return { bot: yield* load(input.botId) };
     });
@@ -3215,6 +3449,39 @@ export const layer = Layer.effect(
       return { botUsername: identity.username, messageSent };
     });
 
+    const ensureTelegramPairingCode: BotService["Service"]["ensureTelegramPairingCode"] = Effect.fn(
+      "BotService.ensureTelegramPairingCode",
+    )(function* (botId) {
+      const existing = yield* getTelegramChannelSecret(botId);
+      if (existing === null) {
+        return yield* botError("Telegram channel not found.", { botId });
+      }
+      if (existing.chat_id !== null || existing.pairing_code) {
+        return existing;
+      }
+      const code = yield* generateTelegramPairingCode();
+      const now = iso(yield* DateTime.now);
+      const createdAt = existing.pairing_created_at ?? existing.updated_at ?? now;
+      yield* sql`
+        UPDATE bot_telegram_channels
+        SET pairing_code = ${code},
+            pairing_created_at = ${createdAt},
+            updated_at = ${now}
+        WHERE bot_id = ${botId} AND chat_id IS NULL
+      `.pipe(
+        Effect.mapError((cause) =>
+          botError("Could not initialize Telegram pairing code.", { botId, cause }),
+        ),
+      );
+      yield* Effect.logInfo("Telegram pairing code generated for bot channel", {
+        botId,
+        botUsername: existing.bot_username,
+        command: `/pair ${code}`,
+      });
+      yield* notifyChanged;
+      return (yield* getTelegramChannelSecret(botId)) ?? existing;
+    });
+
     const pairTelegramChat: BotService["Service"]["pairTelegramChat"] = Effect.fn(
       "BotService.pairTelegramChat",
     )(function* (input) {
@@ -3223,6 +3490,7 @@ export const layer = Layer.effect(
         UPDATE bot_telegram_channels
         SET chat_id = ${input.chatId},
             chat_label = ${input.chatLabel},
+            pairing_code = NULL,
             last_update_id = MAX(last_update_id, ${input.lastUpdateId}),
             updated_at = ${now}
         WHERE bot_id = ${input.botId}
@@ -3454,6 +3722,7 @@ export const layer = Layer.effect(
       updateMeetingSessionState,
       listActiveTelegramChannels,
       getTelegramChannelSecret,
+      ensureTelegramPairingCode,
       pairTelegramChat,
       advanceTelegramUpdateOffset,
       listMcpToolsForThread,
